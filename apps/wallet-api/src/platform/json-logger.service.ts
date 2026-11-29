@@ -37,17 +37,29 @@ const SECRET_FRAGMENTS = [
   "signature",
   "payout",
 ];
+/**
+ * Secret codes matched as whole keys, case-insensitively. Other `*Code` keys
+ * (`returnCode`, `statusCode`, bare `code`, SQLSTATE) are diagnostic and stay
+ * readable.
+ */
+const SECRET_CODE_KEYS = new Set([
+  "withdrawalcode",
+  "verificationcode",
+  "otp",
+  "otpcode",
+  "totp",
+]);
 const CENSOR = "[REDACTED]";
 
 /**
- * Whether a key's value is masked: it contains a secret fragment, or is
- * `withdrawalCode` or ends in `Code`. A bare `code` (Node `err.code`,
- * SQLSTATE, zod issue codes) stays readable.
+ * Whether a key's value is masked: it contains a secret fragment, or is one
+ * of the secret code keys (`withdrawalCode`, `verificationCode`, `otp`,
+ * `otpCode`, `totp`).
  */
 export function isSecretKey(key: string): boolean {
   const lower = key.toLowerCase();
   if (SECRET_FRAGMENTS.some((f) => lower.includes(f))) return true;
-  return lower !== "code" && lower.endsWith("code");
+  return SECRET_CODE_KEYS.has(lower);
 }
 
 /**

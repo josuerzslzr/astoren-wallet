@@ -144,7 +144,7 @@ describe("JsonLogger", () => {
     });
   });
 
-  it("masks keys that contain a secret word or end in Code", () => {
+  it("masks secret words and secret code keys, keeps diagnostic codes", () => {
     const { lines, text } = logWith("info", (l) =>
       l.log(
         "compound",
@@ -155,14 +155,26 @@ describe("JsonLogger", () => {
           withdrawalCode: "s3cr3t-d",
           otpCode: "s3cr3t-e",
           refresh_token: "s3cr3t-f",
+          verificationCode: "s3cr3t-g",
+          OTP: "s3cr3t-h",
+          totp: "s3cr3t-i",
           code: "ECONNREFUSED",
           codeLength: 6,
+          returnCode: 100,
+          statusCode: 503,
+          sqlStateCode: "40001",
         },
         "platform",
       ),
     );
     expect(text).not.toContain("s3cr3t");
-    expect(lines[0]).toMatchObject({ code: "ECONNREFUSED", codeLength: 6 });
+    expect(lines[0]).toMatchObject({
+      code: "ECONNREFUSED",
+      codeLength: 6,
+      returnCode: 100,
+      statusCode: 503,
+      sqlStateCode: "40001",
+    });
   });
 
   it("masks inside class instances, Maps, Sets and errors", () => {

@@ -104,6 +104,7 @@ The canonical matrix is envelope-and-errors.md § Edge cases plus the § Shapes 
 ## Spec Change Log
 
 - **2026-11-28, review pass 1 (user-approved, patched in place, no loopback).** Findings: triage #3, #4 (redaction matching) and #5 (config injectable only in root modules). Amended runtime-conventions.md § Logging: redaction now matches by substring (`authorization`, `cookie`, `password`, `token`, `secret`, `apikey`, `signature`, `payout`), plus `withdrawalCode` and any `*Code` suffix; a bare `code` is no longer masked. Decided: the parsed config is provided by a global `platform` config module, so any module can inject `API_CONFIG` / `WORKER_CONFIG`. Known-bad states avoided: `accessToken` and `x-signature` logged in clear; SQLSTATE and `err.code` logged as `[REDACTED]`; Story 1.3 unable to inject `DATABASE_URL` outside a root module. The user chose to patch in place instead of reverting. KEEP: the whole implementation; only the patch list changes code.
+- **2026-11-29, post-review (user-requested).** The `*Code` suffix rule masked `returnCode` and `statusCode`, which must stay readable in logs. Amended runtime-conventions.md § Logging: secret codes are an exact key list (`withdrawalCode`, `verificationCode`, `otp`, `otpCode`, `totp`); substring rules unchanged. `logging.test.ts` asserts `returnCode`, `statusCode` and other `*Code` keys stay visible.
 
 ## Review Triage Log
 
