@@ -112,6 +112,10 @@ The canonical matrix is envelope-and-errors.md § Edge cases plus the § Shapes 
   - Redaction compares keys lower-cased without separators (`x-api-key`, `account_number`), adds the payout fragments `iban`, `accountnumber`, `accountholder` and `accountname`, and masks any IBAN (mod-97 checked) inside a string value under any key or within text.
   - Known-bad states avoided: a 502 partner `AppError` with no log line; a debug line quoting a malformed body; an IBAN under `destination` or in a free-text note logged in clear. Residual risk, accepted: values under keys the rule does not know (an email, a name under `name`) are written as they are, so each new secret or payout field must add its key.
   - Not changed: AD-24 in the architecture spine. These additions have had no review pass.
+- **2026-11-29, external PR review: request detail logged headers and body whole (user-approved).** The reviewer found that `request detail` contradicted SPEC.md § Constraints ("headers and bodies are never logged whole"), which the previous entry had not amended, and relied on key masking, a deny-list. Confirmed, and worse than reported: a cash-sim redemption webhook (Epic 9) sending a withdrawal code under a bare `code` key would have been logged in clear at debug (AD-24). The user needs request data to reproduce bugs, so the agreed middle ground is to log the request's shape, not its values. Amended SPEC.md § Constraints and runtime-conventions.md § Logging:
+  - `headers`: allow-listed values (`content-type`, `content-length`, `accept`, `user-agent`, `traceparent`, `idempotency-key`), others as `"[present]"`.
+  - `query` and `body`: keys and nesting kept, leaves replaced by their type (`"string(12)"`, `"number"`, …); method, route and params unchanged. Supersedes the request-detail bullet of the previous entry.
+  - Deferred: if a bug ever needs real values (an amount, a currency), contract schemas would mark fields safe to log, revisited with the first money route.
 
 ## Review Triage Log
 

@@ -148,18 +148,40 @@ function logExpected(
   }
 }
 
+/** Headers whose values the request detail line writes; others show as present. */
+const LOGGED_HEADERS = new Set([
+  "content-type",
+  "content-length",
+  "accept",
+  "user-agent",
+  "traceparent",
+  "idempotency-key",
+]);
+const PRESENT = "[present]";
+/** Elements per array and nesting depth the body shape describes. */
+const SHAPE_MAX_ITEMS = 20;
+const SHAPE_MAX_DEPTH = 8;
+
 /**
- * At `debug`, the failed request as it arrived: route, params, query, headers
- * and parsed body (none for a body the parser rejected). The logger masks
- * secret keys and IBANs before writing (AD-24), so this line is also where
- * the masking can be checked by eye. Joined to the other lines of the request
- * by `correlationId`.
+ * At `debug`, what the failed request looked like, so a bug can be
+ * reproduced without its data: method, route, params, the values of
+ * allow-listed headers (others by name only), and the shape of query and
+ * body (keys and value types, never values). Default deny: a new field can
+ * never leak, whatever its key (AD-24, SPEC.md § Constraints). Joined to the
+ * other lines of the request by `correlationId`.
  */
 function logRequestDetail(
   req: Request,
   status: number,
   returnCode: number,
 ): void {
+  const headers = Object.fromEntries(
+    Object.entries(req.headers).map(([name, value]) => [
+      name,
+      LOGGED_HEADERS.has(name) ? value : PRESENT,
+    ]),
+  );
+  const body: unknown = req.body;
   logger.debug("request detail", {
     status,
     returnCode,
@@ -167,11 +189,33 @@ function logRequestDetail(
       method: req.method,
       route: routeOf(req),
       params: req.params,
-      query: req.query,
-      headers: req.headers,
-      body: req.body as unknown,
+      headers,
+      query: shapeOf(req.query),
+      // No body for a request without one or one the parser rejected.
+      ...(body === undefined ? {} : { body: shapeOf(body) }),
     },
   });
+}
+
+/**
+ * A value's shape: objects keep their keys, arrays their elements, and every
+ * leaf becomes its type (`"string(12)"`, `"number"`, `"boolean"`, `"null"`).
+ */
+function shapeOf(value: unknown, depth = 0): unknown {
+  if (value === null) return "null";
+  if (typeof value === "string") return `string(${value.length})`;
+  if (typeof value !== "object") return typeof value;
+  if (depth >= SHAPE_MAX_DEPTH)
+    return Array.isArray(value) ? "array" : "object";
+  if (Array.isArray(value)) {
+    const items: unknown[] = value.slice(0, SHAPE_MAX_ITEMS);
+    const shapes = items.map((item) => shapeOf(item, depth + 1));
+    const rest = value.length - items.length;
+    return rest > 0 ? [...shapes, `…${rest} more`] : shapes;
+  }
+  return Object.fromEntries(
+    Object.entries(value).map(([key, item]) => [key, shapeOf(item, depth + 1)]),
+  );
 }
 
 /**

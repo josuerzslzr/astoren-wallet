@@ -62,7 +62,7 @@ wallet-api has ten empty modules and no shared conventions. Every business endpo
 - Validation goes only through `StandardSchemaValidationPipe` with an `exceptionFactory`. No class-validator and no nestjs-zod (AD-22).
 - No new package for logging or request context: the logger is built on Nest's `LoggerService`, and request context uses Node's `AsyncLocalStorage`. The Express adapter stays, and controllers stay off `@Req()`/`@Res()`.
 - Infrastructure config comes only from env vars, all required, with no defaults in code (AD-25). Local runs load `.env` with `node --env-file`. `.env.example` is committed and `.env` stays gitignored.
-- Tokens, HMAC secrets, payout details and withdrawal codes are never logged (AD-24). Headers and bodies are never logged whole.
+- Tokens, HMAC secrets, payout details and withdrawal codes are never logged (AD-24). Headers and bodies are never logged whole: the debug request line logs allow-listed header values only (others by name) and the shape of query and body, never their values (amended 2026-11-29, PR review).
 - All 1.2 code lives in wallet-api's `platform` module, which depends on no other module ([module-boundaries.md](../spec-story-1-1-monorepo-scaffold/module-boundaries.md)). Both runnables share it.
 - The worker serves only `/healthz` and `/readyz` on its probe port, and no other route.
 

@@ -495,7 +495,7 @@ describe("expected errors in the log", () => {
 
   it("logs validation issues from the envelope body, without values", async () => {
     const value = "val-91c3e2ab";
-    const { rejected } = await rejectedLines(() =>
+    const { text, rejected } = await rejectedLines(() =>
       request(app.getHttpServer())
         .post("/spike/echo")
         .send({ message: value, count: 0 })
@@ -508,8 +508,8 @@ describe("expected errors in the log", () => {
       errorMessage: "Validation failed",
       body: { issues: [{ path: ["count"], code: "too_small" }] },
     });
-    // The envelope never echoes values; the request detail line does, masked.
-    expect(JSON.stringify(rejected[0])).not.toContain(value);
+    // Neither the envelope nor the request detail line carries values.
+    expect(text).not.toContain(value);
   });
 
   it("logs other 4xx rejections with their returnCode and status", async () => {
@@ -547,12 +547,15 @@ describe("expected errors in the log", () => {
     );
   });
 
-  it("logs the failed request at debug with secrets and IBANs masked", async () => {
+  it("logs the failed request's shape at debug, never its values", async () => {
     const token = "tkn-0d9e4b21";
     const signature = "sig-3a7f10c8";
     const apiKey = "key-6c2e9d03";
     const password = "pwd-a1b2c3d4";
     const iban = "DE89 3704 0044 0532 0130 00";
+    // Under keys the redaction rule does not know: only the shape protects them.
+    const note = "note-free-text-7e";
+    const code = "WD-4821-9930";
     const output = captureOutput();
     try {
       await request(app.getHttpServer())
@@ -561,7 +564,12 @@ describe("expected errors in the log", () => {
         .set("x-signature", signature)
         .set("x-api-key", apiKey)
         .set("cookie", "session=ck-77aa")
-        .send({ message: "", password, destination: iban })
+        .send({
+          message: "",
+          password,
+          destination: iban,
+          extra: { note, code, tags: ["a", "bb"], n: 1, ok: true, x: null },
+        })
         .expect(400);
     } finally {
       output.restore();
@@ -575,26 +583,64 @@ describe("expected errors in the log", () => {
       request: {
         method: "POST",
         route: "/spike/echo",
-        query: { page: "2", token: "[REDACTED]" },
+        params: {},
+        query: { page: "string(1)", token: "[REDACTED]" },
         headers: {
+          "content-type": "application/json",
           authorization: "[REDACTED]",
           "x-signature": "[REDACTED]",
           "x-api-key": "[REDACTED]",
           cookie: "[REDACTED]",
         },
         body: {
-          message: "",
+          message: "string(0)",
           password: "[REDACTED]",
-          destination: "[REDACTED]",
+          destination: "string(27)",
+          extra: {
+            note: "string(17)",
+            code: "string(12)",
+            tags: ["string(1)", "string(2)"],
+            n: "number",
+            ok: "boolean",
+            x: "null",
+          },
         },
       },
     });
     const text = output.text();
-    for (const secret of [token, signature, apiKey, password, "3704 0044"]) {
+    for (const secret of [token, signature, apiKey, password, note, code]) {
       expect(text).not.toContain(secret);
     }
-    expect(text).not.toContain("qtk-55e1");
-    expect(text).not.toContain("ck-77aa");
+    for (const fragment of ["3704 0044", "qtk-55e1", "ck-77aa"]) {
+      expect(text).not.toContain(fragment);
+    }
+  });
+
+  it("names headers outside the allow-list without their values", async () => {
+    const output = captureOutput();
+    try {
+      await request(app.getHttpServer())
+        .get("/missing")
+        .set("x-partner-ref", "ref-31f0a9")
+        .set(
+          "traceparent",
+          "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01",
+        )
+        .expect(404);
+    } finally {
+      output.restore();
+    }
+    const detail = output.lines().find((l) => l.msg === "request detail");
+    expect(detail).toMatchObject({
+      request: {
+        headers: {
+          "x-partner-ref": "[present]",
+          traceparent:
+            "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01",
+        },
+      },
+    });
+    expect(output.text()).not.toContain("ref-31f0a9");
   });
 
   it("logs the request of a 5xx and of a malformed body too", async () => {
@@ -620,6 +666,7 @@ describe("expected errors in the log", () => {
       returnCode: 104,
       request: { route: "/spike/echo" },
     });
+    expect(detail[1].request).not.toHaveProperty("body");
     expect(output.text()).not.toContain("{bad");
   });
 });
