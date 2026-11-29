@@ -24,7 +24,7 @@ One `as const` object, `ReturnCode`, in `packages/contracts`, plus the module ra
 | 101 | `Unauthenticated` | 401 | — | reserved; the guard arrives in 1.6 |
 | 102 | `Forbidden` | 403 | — | typed error |
 | 103 | `RouteNotFound` | 404 | — | Nest `NotFoundException` |
-| 104 | `MalformedRequest` | Nest's status (400 bad JSON, 413 too large, …) | — | Nest `HttpException` from body parsing |
+| 104 | `MalformedRequest` | Nest's status (400 bad JSON, 413 too large, …) | — | Nest `HttpException` from body parsing; `errorMessage` is always `"Malformed request"`, because the parser's message can quote the body (amended 2026-11-29) |
 | 199 | `Unexpected` | 500 | — | any non-typed error |
 
 ## Error flow

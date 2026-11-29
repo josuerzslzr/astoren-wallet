@@ -1,6 +1,8 @@
+import type { ReturnCode } from "@astoren/contracts";
 import {
   Controller,
   Get,
+  HttpStatus,
   Logger,
   Param,
   type INestApplication,
@@ -9,6 +11,7 @@ import { request as httpRequest, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import request from "supertest";
 import type { App } from "supertest/types.js";
+import { AppError } from "../src/platform/errors.types.js";
 import { JsonLogger } from "../src/platform/json-logger.service.js";
 import { runWithContext } from "../src/platform/request-context.service.js";
 import { createTestApp } from "./support/http-app.js";
@@ -177,6 +180,48 @@ describe("JsonLogger", () => {
     });
   });
 
+  it("matches secret keys across separators and payout names", () => {
+    const { lines, text } = logWith("info", (l) =>
+      l.log(
+        "keys",
+        {
+          "x-api-key": "s3cr3t-k1",
+          account_number: "s3cr3t-k2",
+          accountHolder: "s3cr3t-k3",
+          IBAN: "s3cr3t-k4",
+          "withdrawal-code": "s3cr3t-k5",
+          accountId: "acc-1",
+        },
+        "platform",
+      ),
+    );
+    expect(text).not.toContain("s3cr3t");
+    expect(lines[0]).toMatchObject({ accountId: "acc-1" });
+  });
+
+  it("masks IBANs under any key and inside text, keeping look-alikes", () => {
+    const { lines, text } = logWith("info", (l) =>
+      l.log(
+        "ibans",
+        {
+          destination: "DE89 3704 0044 0532 0130 00",
+          note: "send it to gb82west12345698765432 please",
+          wrongChecksum: "DE00370400440532013000",
+          hexId: "ab12cdef0123456789abcdef01234567",
+        },
+        "platform",
+      ),
+    );
+    expect(text).not.toContain("3704 0044");
+    expect(text).not.toContain("gb82west");
+    expect(lines[0]).toMatchObject({
+      destination: "[REDACTED]",
+      note: "send it to [REDACTED] please",
+      wrongChecksum: "DE00370400440532013000",
+      hexId: "ab12cdef0123456789abcdef01234567",
+    });
+  });
+
   it("masks inside class instances, Maps, Sets and errors", () => {
     class Ent {
       id = "ent-1";
@@ -319,6 +364,14 @@ describe("request logging", () => {
     }, 4);
     const text = output.text();
     expect(output.lines().filter((l) => l.msg === "request")).toHaveLength(4);
+    // Rejection reasons and request details are debug-only.
+    expect(
+      output
+        .lines()
+        .some(
+          (l) => l.msg === "request rejected" || l.msg === "request detail",
+        ),
+    ).toBe(false);
     expect(text).not.toContain(token);
     expect(text).not.toContain(signature);
     expect(text).not.toContain(password);
@@ -367,5 +420,206 @@ describe("request logging", () => {
       msg: "from a module",
       module: "ledger",
     });
+  });
+});
+
+/** A typed 5xx error, as a partner-facing module might declare one. */
+class PartnerDownError extends AppError<never> {
+  constructor() {
+    // No 5xx returnCode exists yet in contracts; 399 stands in for one.
+    super(399 as ReturnCode, HttpStatus.BAD_GATEWAY, "Partner did not answer");
+  }
+}
+
+@Controller("t")
+class FailingController {
+  @Get("partner")
+  partner(): never {
+    throw new PartnerDownError();
+  }
+}
+
+describe("expected errors in the log", () => {
+  let app: INestApplication<App>;
+
+  beforeAll(async () => {
+    const startup = captureOutput();
+    try {
+      app = await createTestApp({
+        logLevel: "debug",
+        extra: { controllers: [FailingController] },
+      });
+    } finally {
+      startup.restore();
+    }
+  });
+
+  afterAll(async () => {
+    await app.close();
+  });
+
+  /** The `request rejected` lines written while `fn`'s requests run. */
+  async function rejectedLines(fn: () => Promise<unknown>) {
+    const output = captureOutput();
+    try {
+      await fn();
+    } finally {
+      output.restore();
+    }
+    return {
+      text: output.text(),
+      rejected: output.lines().filter((l) => l.msg === "request rejected"),
+    };
+  }
+
+  it("logs a malformed body with the fixed message, never the body", async () => {
+    const password = "pwd-5be2d0f1";
+    const { text, rejected } = await rejectedLines(() =>
+      request(app.getHttpServer())
+        .post("/spike/echo")
+        .set("content-type", "application/json")
+        .send(`{"secret-ish":"${password}",`)
+        .expect(400),
+    );
+    expect(rejected).toHaveLength(1);
+    expect(rejected[0]).toMatchObject({
+      level: "debug",
+      module: "platform",
+      returnCode: 104,
+      status: 400,
+      errorMessage: "Malformed request",
+    });
+    expect(rejected[0].correlationId).toMatch(/^[0-9a-f]{32}$/);
+    expect(text).not.toContain(password);
+  });
+
+  it("logs validation issues from the envelope body, without values", async () => {
+    const value = "val-91c3e2ab";
+    const { rejected } = await rejectedLines(() =>
+      request(app.getHttpServer())
+        .post("/spike/echo")
+        .send({ message: value, count: 0 })
+        .expect(400),
+    );
+    expect(rejected).toHaveLength(1);
+    expect(rejected[0]).toMatchObject({
+      returnCode: 100,
+      status: 400,
+      errorMessage: "Validation failed",
+      body: { issues: [{ path: ["count"], code: "too_small" }] },
+    });
+    // The envelope never echoes values; the request detail line does, masked.
+    expect(JSON.stringify(rejected[0])).not.toContain(value);
+  });
+
+  it("logs other 4xx rejections with their returnCode and status", async () => {
+    const { rejected } = await rejectedLines(() =>
+      request(app.getHttpServer()).get("/missing").expect(404),
+    );
+    expect(rejected).toEqual([
+      expect.objectContaining({
+        returnCode: 103,
+        status: 404,
+        errorMessage: "Cannot GET /missing",
+      }),
+    ]);
+  });
+
+  it("logs a 5xx typed error at error with its stack", async () => {
+    const output = captureOutput();
+    try {
+      await request(app.getHttpServer()).get("/t/partner").expect(502);
+    } finally {
+      output.restore();
+    }
+    const failed = output.lines().filter((l) => l.level === "error");
+    expect(failed).toHaveLength(1);
+    expect(failed[0]).toMatchObject({
+      msg: "Partner did not answer",
+      module: "platform",
+      returnCode: 399,
+      status: 502,
+      errorMessage: "Partner did not answer",
+    });
+    expect(String(failed[0].stack)).toContain("PartnerDownError");
+    expect(output.lines().some((l) => l.msg === "request rejected")).toBe(
+      false,
+    );
+  });
+
+  it("logs the failed request at debug with secrets and IBANs masked", async () => {
+    const token = "tkn-0d9e4b21";
+    const signature = "sig-3a7f10c8";
+    const apiKey = "key-6c2e9d03";
+    const password = "pwd-a1b2c3d4";
+    const iban = "DE89 3704 0044 0532 0130 00";
+    const output = captureOutput();
+    try {
+      await request(app.getHttpServer())
+        .post("/spike/echo?page=2&token=qtk-55e1")
+        .set("authorization", `Bearer ${token}`)
+        .set("x-signature", signature)
+        .set("x-api-key", apiKey)
+        .set("cookie", "session=ck-77aa")
+        .send({ message: "", password, destination: iban })
+        .expect(400);
+    } finally {
+      output.restore();
+    }
+    const detail = output.lines().filter((l) => l.msg === "request detail");
+    expect(detail).toHaveLength(1);
+    expect(detail[0]).toMatchObject({
+      level: "debug",
+      status: 400,
+      returnCode: 100,
+      request: {
+        method: "POST",
+        route: "/spike/echo",
+        query: { page: "2", token: "[REDACTED]" },
+        headers: {
+          authorization: "[REDACTED]",
+          "x-signature": "[REDACTED]",
+          "x-api-key": "[REDACTED]",
+          cookie: "[REDACTED]",
+        },
+        body: {
+          message: "",
+          password: "[REDACTED]",
+          destination: "[REDACTED]",
+        },
+      },
+    });
+    const text = output.text();
+    for (const secret of [token, signature, apiKey, password, "3704 0044"]) {
+      expect(text).not.toContain(secret);
+    }
+    expect(text).not.toContain("qtk-55e1");
+    expect(text).not.toContain("ck-77aa");
+  });
+
+  it("logs the request of a 5xx and of a malformed body too", async () => {
+    const output = captureOutput();
+    try {
+      await request(app.getHttpServer()).get("/t/partner").expect(502);
+      await request(app.getHttpServer())
+        .post("/spike/echo")
+        .set("content-type", "application/json")
+        .send("{bad")
+        .expect(400);
+    } finally {
+      output.restore();
+    }
+    const detail = output.lines().filter((l) => l.msg === "request detail");
+    expect(detail).toHaveLength(2);
+    expect(detail[0]).toMatchObject({
+      status: 502,
+      request: { route: "/t/partner" },
+    });
+    expect(detail[1]).toMatchObject({
+      status: 400,
+      returnCode: 104,
+      request: { route: "/spike/echo" },
+    });
+    expect(output.text()).not.toContain("{bad");
   });
 });

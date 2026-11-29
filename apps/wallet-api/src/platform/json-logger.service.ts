@@ -23,9 +23,10 @@ const LEVEL_NAMES: Record<LogLevel, string> = {
 };
 
 /**
- * Fragments that mark a key as secret wherever they appear in it,
- * case-insensitively (AD-24, runtime-conventions.md § Logging): `accessToken`,
- * `x-signature`, `payoutIban`, `set-cookie`, …
+ * Fragments that mark a key as secret wherever they appear in it (AD-24,
+ * runtime-conventions.md § Logging): `accessToken`, `x-signature`, `x-api-key`,
+ * `set-cookie`, `payoutIban`, `account_number`, … Keys are compared
+ * lower-cased with `-`, `_` and other separators removed.
  */
 const SECRET_FRAGMENTS = [
   "authorization",
@@ -35,12 +36,16 @@ const SECRET_FRAGMENTS = [
   "secret",
   "apikey",
   "signature",
+  // Payout details (AD-24): bank account data under any name.
   "payout",
+  "iban",
+  "accountnumber",
+  "accountholder",
+  "accountname",
 ];
 /**
- * Secret codes matched as whole keys, case-insensitively. Other `*Code` keys
- * (`returnCode`, `statusCode`, bare `code`, SQLSTATE) are diagnostic and stay
- * readable.
+ * Secret codes matched as whole keys. Other `*Code` keys (`returnCode`,
+ * `statusCode`, bare `code`, SQLSTATE) are diagnostic and stay readable.
  */
 const SECRET_CODE_KEYS = new Set([
   "withdrawalcode",
@@ -57,9 +62,43 @@ const CENSOR = "[REDACTED]";
  * `otpCode`, `totp`).
  */
 export function isSecretKey(key: string): boolean {
-  const lower = key.toLowerCase();
-  if (SECRET_FRAGMENTS.some((f) => lower.includes(f))) return true;
-  return SECRET_CODE_KEYS.has(lower);
+  const normalized = key.toLowerCase().replace(/[^a-z0-9]/g, "");
+  if (SECRET_FRAGMENTS.some((f) => normalized.includes(f))) return true;
+  return SECRET_CODE_KEYS.has(normalized);
+}
+
+/**
+ * IBAN candidates: country code, check digits, then 11–30 characters, either
+ * compact or printed in groups of four. Case-insensitive, since users type
+ * them in any case.
+ */
+const IBAN_CANDIDATE =
+  /\b[A-Z]{2}\d{2}(?:[A-Z0-9]{11,30}|(?: [A-Z0-9]{4}){2,7}(?: [A-Z0-9]{1,4})?)\b/gi;
+
+/**
+ * Masks every IBAN inside a string, whatever key holds it or text surrounds
+ * it, so an IBAN under an innocent key (`destination`, `note`) is still
+ * hidden. Candidates must pass the ISO 13616 mod-97 check, so ids and hashes
+ * that only look like an IBAN stay readable.
+ */
+export function maskIbans(text: string): string {
+  return text.replace(IBAN_CANDIDATE, (match) =>
+    isValidIban(match) ? CENSOR : match,
+  );
+}
+
+function isValidIban(candidate: string): boolean {
+  const compact = candidate.replace(/ /g, "").toUpperCase();
+  if (compact.length < 15 || compact.length > 34) return false;
+  const rearranged = compact.slice(4) + compact.slice(0, 4);
+  let remainder = 0;
+  for (const char of rearranged) {
+    const digits =
+      char >= "A" && char <= "Z" ? String(char.charCodeAt(0) - 55) : char;
+    for (const digit of digits)
+      remainder = (remainder * 10 + Number(digit)) % 97;
+  }
+  return remainder === 1;
 }
 
 /**
@@ -119,19 +158,21 @@ export class JsonLogger extends ConsoleLogger {
     return record as ReturnType<ConsoleLogger["getJsonLogObject"]>;
   }
 
-  /** Masks secret keys at any depth (see `isSecretKey`). */
+  /** Masks secret keys and IBANs at any depth (see `isSecretKey`, `maskIbans`). */
   protected override redact(value: unknown): unknown {
     return mask(value, new Map());
   }
 }
 
 /**
- * Masks the values of secret keys in plain objects, arrays, class instances,
- * `Map`s, `Set`s and errors (own properties and `cause`). Copies only what
+ * Masks IBANs in strings and the values of secret keys in plain objects,
+ * arrays, class instances, `Map`s, `Set`s and errors (own properties and
+ * `cause`). Copies only what
  * changes; never mutates the input. A changed class instance becomes a plain
  * object of its own properties; a changed error keeps its prototype.
  */
 function mask(value: unknown, done: Map<object, unknown>): unknown {
+  if (typeof value === "string") return maskIbans(value);
   if (value === null || typeof value !== "object") return value;
   // An object referenced twice gets the same masked copy; a cycle back to an
   // object still being visited is left as is (the serializer marks it).

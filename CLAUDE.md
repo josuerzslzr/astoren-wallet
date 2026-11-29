@@ -9,7 +9,7 @@ Practice multi-currency wallet: NestJS 12 `apps/wallet-api` (api + worker), Reac
 
 - Never edit `.py` or `.md` files under `_bmad/` or `.claude/skills/bmad-*/`; they are installer-managed. BMad overrides go in `_bmad/custom/config.toml`, only when asked.
 - Branch per story as `dev/<epic>-<story>-<slug>` off `main`. Commits are conventional commits with the story in the subject: `feat: … (story 1.2)`.
-- Leave changes uncommitted for the user to review; commit only when asked. A story lands as one commit with a summarized message; when work must stay reachable after the squash (e.g. a spike's discarded option), tag it instead of citing a commit hash.
+- Leave changes uncommitted for the user to review; commit only when asked. When work must stay reachable after the squash (e.g. a spike's discarded option), tag it instead of citing a commit hash.
 - Never log tokens, HMAC secrets, payout details or withdrawal codes (AD-24).
 - Infrastructure config comes only from env vars / mounted K8s Secrets, zod-validated at boot; no hardcoded config or console-only setup (AD-25).
 - No auth bypass flag in any environment, local included; tokens are always verified against JWKS (AD-20).

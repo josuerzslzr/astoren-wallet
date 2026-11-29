@@ -1,4 +1,4 @@
-import { Body, Controller, HttpCode, Post } from "@nestjs/common";
+import { Body, Controller, Get, HttpCode, Post } from "@nestjs/common";
 import {
   spikeEchoRequestSchema,
   spikeEchoResponseSchema,
@@ -22,5 +22,12 @@ export class SpikeController {
     @Body({ schema: spikeEchoRequestSchema }) body: SpikeEchoRequest,
   ): SpikeEchoResponse {
     return { echoed: Array.from({ length: body.count }, () => body.message) };
+  }
+
+  @Get("failure")
+  @HttpCode(500)
+  @ApiEnvelope(spikeEchoResponseSchema)
+  failure(): SpikeEchoResponse {
+    throw new Error("this is a controlled error test");
   }
 }

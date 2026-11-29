@@ -218,8 +218,10 @@ describe("envelope and exception filter", () => {
         .set("content-type", "application/json")
         .send("{bad")
         .expect(400);
-      expect(errorOf(res).returnCode).toBe(ReturnCode.MalformedRequest);
-      expect(errorOf(res).body).toBeUndefined();
+      expect(errorOf(res)).toStrictEqual({
+        returnCode: ReturnCode.MalformedRequest,
+        errorMessage: "Malformed request",
+      });
     });
 
     it("answers a body above the parser limit with 413 / 104", async () => {

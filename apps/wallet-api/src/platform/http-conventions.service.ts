@@ -50,7 +50,7 @@ function requestScope(req: Request, res: Response, next: NextFunction): void {
 }
 
 /** The matched route pattern, or the path without its query when no route matched. */
-function routeOf(req: Request): string {
+export function routeOf(req: Request): string {
   const pattern = (req.route as { path?: unknown } | undefined)?.path;
   return typeof pattern === "string" ? `${req.baseUrl}${pattern}` : req.path;
 }

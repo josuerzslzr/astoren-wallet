@@ -10,13 +10,22 @@ import {
 } from "@nestjs/common";
 import { BaseExceptionFilter } from "@nestjs/core";
 import { ReturnCode, type ErrorEnvelope } from "@astoren/contracts";
+import type { Request } from "express";
 import { AppError } from "./errors.types.js";
+import { routeOf } from "./http-conventions.service.js";
 import { isRawRequest } from "./raw-response.decorator.js";
 
 const logger = new Logger("platform");
 
 /** Sent for every non-typed error; the details go to the log only. */
 const UNEXPECTED_MESSAGE = "Internal server error";
+
+/**
+ * Sent for every 104. The parser's own message can quote the raw body, so it
+ * is neither sent nor logged; the status tells the kinds apart (400 invalid
+ * JSON, 413 too large, …).
+ */
+const MALFORMED_MESSAGE = "Malformed request";
 
 /**
  * The single exception filter (CAP-4): builds every error envelope. Typed
@@ -29,11 +38,13 @@ export class EnvelopeExceptionFilter extends BaseExceptionFilter {
   override catch(exception: unknown, host: ArgumentsHost): void {
     if (host.getType() !== "http") throw exception;
     const http = host.switchToHttp();
-    if (isRawRequest(http.getRequest<object>())) {
+    const request = http.getRequest<Request>();
+    if (isRawRequest(request)) {
       super.catch(exception, host);
       return;
     }
     const { status, envelope } = toEnvelope(exception);
+    logRequestDetail(request, status, envelope.returnCode);
     const adapter = this.httpAdapterHost!.httpAdapter;
     const response = http.getResponse<unknown>();
     if (adapter.isHeadersSent(response)) {
@@ -55,6 +66,7 @@ export function toEnvelope(exception: unknown): {
       errorMessage: exception.errorMessage,
     };
     if (exception.body !== undefined) envelope.body = exception.body;
+    logExpected(exception, exception.httpStatus, envelope);
     return { status: exception.httpStatus, envelope };
   }
   if (exception instanceof HttpException) {
@@ -70,10 +82,15 @@ export function toEnvelope(exception: unknown): {
         },
       };
     }
-    return {
-      status,
-      envelope: { returnCode, errorMessage: exception.message },
+    const envelope: ErrorEnvelope = {
+      returnCode,
+      errorMessage:
+        returnCode === ReturnCode.MalformedRequest
+          ? MALFORMED_MESSAGE
+          : exception.message,
     };
+    logExpected(exception, status, envelope);
+    return { status, envelope };
   }
   logUnexpected(exception);
   return {
@@ -110,6 +127,58 @@ function isParserError(cause: unknown): boolean {
   return typeof code === "number" && code >= 400 && code < 500;
 }
 
+/**
+ * Logs an error the code chose to answer with (a typed `AppError` or a mapped
+ * Nest exception) as the envelope that was sent. A 4xx is the client's
+ * mistake: `debug`, no stack. A 5xx means we or a partner failed: `error`
+ * with the stack. Envelopes never carry request values (the 104 message is
+ * fixed, validation issues give path, code and a schema message), and the
+ * logger masks secret keys (AD-24).
+ */
+function logExpected(
+  exception: AppError | HttpException,
+  status: number,
+  envelope: ErrorEnvelope,
+): void {
+  const fields = { status, ...envelope };
+  if (status >= 500) {
+    logger.error(envelope.errorMessage, { ...fields, stack: exception.stack });
+  } else {
+    logger.debug("request rejected", fields);
+  }
+}
+
+/**
+ * At `debug`, the failed request as it arrived: route, params, query, headers
+ * and parsed body (none for a body the parser rejected). The logger masks
+ * secret keys and IBANs before writing (AD-24), so this line is also where
+ * the masking can be checked by eye. Joined to the other lines of the request
+ * by `correlationId`.
+ */
+function logRequestDetail(
+  req: Request,
+  status: number,
+  returnCode: number,
+): void {
+  logger.debug("request detail", {
+    status,
+    returnCode,
+    request: {
+      method: req.method,
+      route: routeOf(req),
+      params: req.params,
+      query: req.query,
+      headers: req.headers,
+      body: req.body as unknown,
+    },
+  });
+}
+
+/**
+ * Logs an error nobody planned for (returnCode 199): a bug, or an exception
+ * without a type. Always `error` with the stack; a thrown non-`Error` value
+ * logs only its type, since the value could hold anything.
+ */
 function logUnexpected(exception: unknown): void {
   if (exception instanceof Error) {
     logger.error(exception.message, exception.stack);
