@@ -46,9 +46,11 @@ curl -s localhost:3000/docs-json | grep spike
 
 ## Follow-ups for Story 1.2
 
-- **Response schemas:** `@ApiResponse({ status, standardSchema })` takes a zod schema for responses. Wire it to the envelope schemas (`{ returnCode, body }`) and decide whether a helper decorator wraps each body schema in the envelope.
-- **Component ids:** give every contract schema a `.meta({ id })` so the components get stable names. Add a lint or unit check that ids are unique.
-- **Error shape:** the default `StandardSchemaValidationPipe` throws Nest's `BadRequestException` (`{ message: string[], error, statusCode }`). Story 1.2 replaces it with an `exceptionFactory` that maps issues to the envelope and a returnCode.
-- **Query and params:** `@Query({ schema })` and `@Param({ schema })` are expanded into individual parameters by the same mechanism. Check this once the first GET with a query lands.
-- **Spike removal:** delete `SpikeController` and `spike.schema.ts` when the first real route exists.
-- **Output vs input:** the converter uses the `input` view for request bodies, so `.default()` fields are optional. Response schemas use `output`. Keep transforms out of contract schemas so both views stay meaningful.
+Done in Story 1.2 unless noted:
+
+- **Response schemas:** `@ApiEnvelope(bodySchema?, { status, errors })` (`apps/wallet-api/src/platform/api-envelope.decorator.ts`) composes `@ApiResponse({ standardSchema })`. It documents `successEnvelope(bodySchema)` from `@astoren/contracts` (component `<BodyId>Envelope`, with `body` as a `$ref` to the body) and `ErrorEnvelope` for each error status (400 and 500 by default).
+- **Component ids:** every contract schema has a `.meta({ id })`. `packages/contracts/test/meta-ids.test.ts` walks the exports and the schemas nested in them, and fails on a duplicate id. zod's registry would silently overwrite one.
+- **Error shape:** the global `StandardSchemaValidationPipe` has an `exceptionFactory` that throws `ValidationFailedError`. The exception filter answers it as 400 `{ returnCode: 100, errorMessage, body: { issues: [{ path, code, message }] } }`.
+- **Query and params:** `@Query({ schema })` and `@Param({ schema })` validate through the same pipe (`apps/wallet-api/test/envelope.test.ts`). Their OpenAPI expansion is still to check when the first real GET with a query lands.
+- **Spike removal:** still open. Delete `SpikeController` and `spike.schema.ts` in Story 1.6, when `/me` lands.
+- **Output vs input:** unchanged. Keep transforms out of contract schemas.

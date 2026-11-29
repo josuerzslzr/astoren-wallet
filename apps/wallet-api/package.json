@@ -8,16 +8,17 @@
   "type": "module",
   "scripts": {
     "build": "nest build",
-    "start": "nest start",
-    "start:dev": "nest start --watch",
-    "start:debug": "nest start --debug --watch",
-    "start:prod": "node dist/main",
+    "start": "nest start --env-file .env",
+    "start:dev": "nest start --watch --env-file .env",
+    "start:debug": "nest start --debug --watch --env-file .env",
+    "start:prod": "node --env-file-if-exists=.env dist/main.js",
     "lint": "tsc --noEmit -p tsconfig.json && eslint .",
     "test": "vitest run",
     "test:watch": "vitest",
     "test:cov": "vitest run --coverage",
     "test:debug": "vitest --inspect-brk --no-file-parallelism",
-    "test:e2e": "vitest run --config ./vitest.config.e2e.ts"
+    "test:e2e": "nest build && vitest run --config ./vitest.config.e2e.ts",
+    "start:worker": "node --env-file-if-exists=.env dist/worker.js"
   },
   "dependencies": {
     "@astoren/contracts": "workspace:*",

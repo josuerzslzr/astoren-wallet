@@ -215,7 +215,7 @@ Arrows are the only allowed compile-time dependencies. `partners` never imports 
 
 - **Binds:** every user-facing wallet-api REST response, contracts, web client
 - **Prevents:** inconsistent error shapes; two epics using the same code; clients parsing numbers out of messages.
-- **Rule:** Success: `{ "returnCode": 0, "body": <object | array> }`. Error: `{ "returnCode": <3-digit>, "errorMessage": "<developer text>", "body"?: <typed per returnCode> }`. HTTP status carries the transport/protocol class; `returnCode` carries the business, validation or situation outcome; neither is derived from the other. `errorMessage` is developer/log text, never shown to users; the client maps `returnCode` (+ `body`) to UX copy. Each error kind has one unique code, allocated by module range and defined only in `packages/contracts`:
+- **Rule:** Success: `{ "returnCode": 0, "body"?: <object | array> }`; `body` is omitted when the handler returns nothing. Error: `{ "returnCode": <3-digit>, "errorMessage": "<developer text>", "body"?: <typed per returnCode> }`. HTTP status carries the transport/protocol class; `returnCode` carries the business, validation or situation outcome; neither is derived from the other. `errorMessage` is developer/log text, never shown to users; the client maps `returnCode` (+ `body`) to UX copy. Each error kind has one unique code, allocated by module range and defined only in `packages/contracts`:
 
 | Range | Module |
 | --- | --- |

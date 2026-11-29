@@ -2,7 +2,7 @@ import { z } from "zod";
 
 /**
  * Sample request body for the Story 1.1 OpenAPI spike route (`POST /spike/echo`).
- * Throwaway: Story 1.2 replaces it with the real envelope and contracts.
+ * Throwaway: removed with the spike route in Story 1.6, when `/me` lands.
  */
 export const spikeEchoRequestSchema = z
   .object({
@@ -17,3 +17,12 @@ export const spikeEchoRequestSchema = z
   .meta({ id: "SpikeEchoRequest" });
 
 export type SpikeEchoRequest = z.infer<typeof spikeEchoRequestSchema>;
+
+/** Response body of the spike route, wrapped in the success envelope. */
+export const spikeEchoResponseSchema = z
+  .object({
+    echoed: z.array(z.string()).describe("The message, `count` times"),
+  })
+  .meta({ id: "SpikeEchoResponse" });
+
+export type SpikeEchoResponse = z.infer<typeof spikeEchoResponseSchema>;

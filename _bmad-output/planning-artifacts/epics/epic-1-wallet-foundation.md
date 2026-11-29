@@ -79,7 +79,7 @@ So that every module returns the same envelope, logs the same way and fails fast
 
 **Given** a running wallet-api or wallet-worker
 **When** `/healthz` and `/readyz` are called
-**Then** liveness answers 200, and readiness reports the database connection
+**Then** liveness answers 200, and readiness runs every registered check (none yet): 200 when all pass, 503 with per-check results when any fails; the worker serves both on a probe-only port
 **And** on SIGTERM wallet-api stops accepting requests and exits within 30 s
 
 ### Story 1.3: Database, migrations and local cluster deploy
@@ -99,6 +99,14 @@ So that every later story ships the same way it will ship to dev.
 **Then** it builds images, runs a migration Kubernetes Job against a PostgreSQL 18 pod, then `helm upgrade`s one chart per runnable (wallet-api, wallet-worker, web) using `values-local.yaml`
 **And** wallet-worker's Deployment has `replicas: 1` and `strategy: Recreate`, and apps never migrate at startup (AD-23, AD-26)
 **And** web and wallet-api are reachable through minikube ingress, with secrets from plain Kubernetes Secrets
+
+**Given** wallet-api or wallet-worker with the database configured
+**When** `/readyz` is called
+**Then** readiness reports the database connection through a `database` check registered with Story 1.2's readiness registry, answering 503 while PostgreSQL is unreachable
+
+**Given** the wallet-api and wallet-worker Helm charts
+**When** a pod is terminated
+**Then** it has a native `preStop` sleep of about 5 s, `terminationGracePeriodSeconds: 40`, liveness on `/healthz` and readiness on `/readyz`, and the DB pool closes only after in-flight HTTP requests have drained (Story 1.2 handoff)
 
 **Given** the Testcontainers harness in `apps/wallet-api`
 **When** an integration test runs
