@@ -96,13 +96,25 @@ class FakePool implements OnModuleDestroy, OnApplicationShutdown {
 
 describe("Nest 12 shutdown order (Story 1.3 handoff)", () => {
   let app: INestApplication;
+  /** The test's own `app.close()`, once it has started one. */
+  let closing: Promise<void> | undefined;
 
   beforeEach(async () => {
     events.length = 0;
+    releaseSlow = () => {};
+    closing = undefined;
     app = await createTestApp({
       extra: { controllers: [SlowController], providers: [FakePool] },
     });
     await app.listen(0, "127.0.0.1");
+  });
+
+  // Runs even when an assertion fails: a held request would keep the close
+  // pending, so release it first, then wait for the close the test started
+  // (or start one).
+  afterEach(async () => {
+    releaseSlow();
+    await (closing ?? app.close());
   });
 
   it("drains in-flight requests before onApplicationShutdown runs", async () => {
@@ -110,7 +122,7 @@ describe("Nest 12 shutdown order (Story 1.3 handoff)", () => {
     const response = fetch(`http://127.0.0.1:${port}/slow`);
     await vi.waitFor(() => expect(events).toContain("request started"));
 
-    const closed = app.close();
+    closing = app.close();
     await new Promise((r) => setTimeout(r, 50));
     // The HTTP server is waiting for the request; the pool is still open.
     expect(events).not.toContain("onApplicationShutdown (pool closes here)");
@@ -118,7 +130,7 @@ describe("Nest 12 shutdown order (Story 1.3 handoff)", () => {
     const releasedAt = Date.now();
     releaseSlow();
     expect((await response).status).toBe(200);
-    await closed;
+    await closing;
     // The finished request's keep-alive socket is closed at once, not after
     // the client's or the server's keep-alive timeout (seconds).
     expect(Date.now() - releasedAt).toBeLessThan(1_000);
