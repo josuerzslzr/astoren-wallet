@@ -252,7 +252,7 @@ Arrows are the only allowed compile-time dependencies. `partners` never imports 
 
 - **Binds:** all runnables, Terraform, Helm charts
 - **Prevents:** environment-specific code paths; hand-configured cloud state that cannot be rebuilt.
-- **Rule:** Two environments: `local` (minikube, Postgres pod, MinIO pod, simulator pods, mock JWT issuer; locally all of them, simulator control APIs included, are reachable through minikube ingress routes) and `dev` (AWS). Both run the same PostgreSQL major and Kubernetes minor. Infrastructure config comes only from environment variables / mounted Kubernetes Secrets, validated by a zod schema at boot (fail fast); business parameters live in the database (AD-28). In dev, secrets are SSM Parameter Store `SecureString` (one per value) synced by External Secrets Operator through EKS Pod Identity (role allows `ssm:GetParameter*` and `kms:Decrypt`); locally plain Kubernetes Secrets. Nothing is configured by hand in the AWS console.
+- **Rule:** Two environments: `local` (minikube, a PostgreSQL container in docker compose on the host next to minikube, started by the deploy script and never part of a runnable's Helm chart, MinIO pod, simulator pods, mock JWT issuer; locally all of them, simulator control APIs included, are reachable through minikube ingress routes) and `dev` (AWS). Both run the same PostgreSQL major and Kubernetes minor. Infrastructure config comes only from environment variables / mounted Kubernetes Secrets, validated by a zod schema at boot (fail fast); business parameters live in the database (AD-28). In dev, secrets are SSM Parameter Store `SecureString` (one per value) synced by External Secrets Operator through EKS Pod Identity (role allows `ssm:GetParameter*` and `kms:Decrypt`); locally plain Kubernetes Secrets. Nothing is configured by hand in the AWS console.
 
 ### AD-26 — Ephemeral dev infrastructure, exposure and one deploy path [ADOPTED]
 
@@ -342,7 +342,7 @@ Arrows are the only allowed compile-time dependencies. `partners` never imports 
 | pnpm workspaces + Turborepo | Turborepo 2.11.x |
 | PostgreSQL | 18 (RDS 18.6 in dev; same major in minikube) |
 | Object storage | Amazon S3 (dev); MinIO locally (last community image, pinned; archived upstream) |
-| Kubernetes | 1.36 (EKS in dev, available on the AWS Free plan; minikube pinned to 1.36) |
+| Kubernetes | 1.35 (EKS in dev, standard support; minikube pinned to 1.35) |
 | Helm | 4.x |
 | Terraform (AWS provider) | latest at scaffold |
 | External Secrets Operator | latest stable at scaffold |
@@ -371,7 +371,7 @@ flowchart LR
     fluent[Fluent Bit - dev]
   end
   operator[Operator - port-forward or IP-restricted]
-  db[(PostgreSQL 18 - pod local, RDS dev)]
+  db[(PostgreSQL 18 - compose container local, RDS dev)]
   obj[(MinIO local / S3 dev)]
   idp[Cognito dev / mock issuer local]
   ssm[SSM Parameter Store - dev]
