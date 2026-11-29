@@ -1,21 +1,33 @@
-import { Body, Controller, HttpCode, Post } from "@nestjs/common";
+import { Body, Controller, Get, HttpCode, Post } from "@nestjs/common";
 import {
   spikeEchoRequestSchema,
+  spikeEchoResponseSchema,
   type SpikeEchoRequest,
+  type SpikeEchoResponse,
 } from "@astoren/contracts";
+import { ApiEnvelope } from "./api-envelope.decorator.js";
 
 /**
- * Story 1.1 OpenAPI spike: proves that a zod v4 schema passed through the
- * NestJS Standard Schema `schema` route option both validates the body and
- * shows up in the OpenAPI document. Throwaway; Story 1.2 replaces it.
+ * Story 1.1 OpenAPI spike route, kept as the sample of the Story 1.2
+ * conventions: its body is validated by the zod `schema` route option, its
+ * result is wrapped in the success envelope and `@ApiEnvelope` documents
+ * both envelopes. Removed in Story 1.6, when `/me` lands.
  */
 @Controller("spike")
 export class SpikeController {
   @Post("echo")
   @HttpCode(200)
-  echo(@Body({ schema: spikeEchoRequestSchema }) body: SpikeEchoRequest): {
-    echoed: string[];
-  } {
+  @ApiEnvelope(spikeEchoResponseSchema)
+  echo(
+    @Body({ schema: spikeEchoRequestSchema }) body: SpikeEchoRequest,
+  ): SpikeEchoResponse {
     return { echoed: Array.from({ length: body.count }, () => body.message) };
+  }
+
+  @Get("failure")
+  @HttpCode(500)
+  @ApiEnvelope(spikeEchoResponseSchema)
+  failure(): SpikeEchoResponse {
+    throw new Error("this is a controlled error test");
   }
 }

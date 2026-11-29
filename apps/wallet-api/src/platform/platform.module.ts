@@ -1,8 +1,32 @@
 import { Module } from "@nestjs/common";
+import { APP_FILTER, APP_GUARD, APP_INTERCEPTOR, APP_PIPE } from "@nestjs/core";
+import { EnvelopeInterceptor } from "./envelope.interceptor.js";
+import { EnvelopeExceptionFilter } from "./exception.filter.js";
+import { HealthController } from "./health.controller.js";
+import { HealthService } from "./health.service.js";
+import { ShutdownService } from "./shutdown.service.js";
+import { RawResponseGuard } from "./raw-response.guard.js";
 import { SpikeController } from "./spike.controller.js";
+import { createValidationPipe } from "./validation.js";
 
-/** AD-3 module. Holds only the Story 1.1 OpenAPI spike route for now. */
+/**
+ * AD-3 module holding the cross-cutting API conventions (Story 1.2): the
+ * validation pipe, the success interceptor and the exception filter (global,
+ * so both roots share them), health and shutdown state. Depends on no other
+ * module.
+ */
 @Module({
-  controllers: [SpikeController],
+  controllers: [HealthController, SpikeController],
+  providers: [
+    HealthService,
+    ShutdownService,
+    // Validation goes only through the Standard Schema `schema` route option (AD-22).
+    { provide: APP_PIPE, useFactory: createValidationPipe },
+    // Registered before any other global guard, so raw routes are marked first.
+    { provide: APP_GUARD, useClass: RawResponseGuard },
+    { provide: APP_INTERCEPTOR, useClass: EnvelopeInterceptor },
+    { provide: APP_FILTER, useClass: EnvelopeExceptionFilter },
+  ],
+  exports: [HealthService, ShutdownService],
 })
 export class PlatformModule {}

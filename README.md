@@ -103,19 +103,21 @@ The root scripts `pnpm build`, `pnpm lint` and `pnpm test` run the same Turborep
 
 | Runnable | Port |
 |---|---|
-| wallet-api (api) | 3000 |
+| wallet-api (api) | 3000 (`PORT` in `apps/wallet-api/.env.example`) |
+| wallet-worker probes | 3001 (`HEALTH_PORT` in `apps/wallet-api/.env.example`) |
 | bank-sim | 3101 |
 | cash-sim | 3102 |
 | fx-sim | 3103 |
 | mock-jwt-issuer | 3104 |
 
-Override any of them with `PORT`.
+wallet-api and the worker have no defaults in code: they refuse to start without their env (AD-25). Override the simulators with `PORT`.
 
 ## Running locally
 
 ```sh
+cp apps/wallet-api/.env.example apps/wallet-api/.env   # once; .env is gitignored
 pnpm --filter wallet-api start           # api on :3000, OpenAPI JSON at /docs-json
-node apps/wallet-api/dist/worker.js      # worker application context (runs until SIGTERM)
+pnpm --filter wallet-api start:worker    # worker (after a build), probes on :3001
 pnpm --filter web dev
 ```
 

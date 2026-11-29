@@ -1,5 +1,4 @@
-import { Module, StandardSchemaValidationPipe } from "@nestjs/common";
-import { APP_PIPE } from "@nestjs/core";
+import { Module } from "@nestjs/common";
 import { DepositsModule } from "./deposits/deposits.module.js";
 import { ExchangeModule } from "./exchange/exchange.module.js";
 import { HistoryModule } from "./history/history.module.js";
@@ -7,6 +6,7 @@ import { IdentityModule } from "./identity/identity.module.js";
 import { LedgerModule } from "./ledger/ledger.module.js";
 import { NotificationsModule } from "./notifications/notifications.module.js";
 import { PartnersModule } from "./partners/partners.module.js";
+import { PlatformConfigModule } from "./platform/config.module.js";
 import { PlatformModule } from "./platform/platform.module.js";
 import { TransfersModule } from "./transfers/transfers.module.js";
 import { WithdrawalsModule } from "./withdrawals/withdrawals.module.js";
@@ -25,12 +25,12 @@ export const WALLET_MODULES = [
   PlatformModule,
 ];
 
-/** Composition root of the api runnable (`main.ts`). */
+/**
+ * Composition root of the api runnable (`main.ts`). The validation pipe, the
+ * success interceptor and the exception filter are registered globally by
+ * `PlatformModule`.
+ */
 @Module({
-  imports: [...WALLET_MODULES],
-  providers: [
-    // Validation goes only through the Standard Schema `schema` route option (AD-22).
-    { provide: APP_PIPE, useValue: new StandardSchemaValidationPipe() },
-  ],
+  imports: [PlatformConfigModule.forApi(), ...WALLET_MODULES],
 })
 export class AppModule {}
