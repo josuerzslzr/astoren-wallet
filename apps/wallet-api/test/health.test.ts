@@ -104,6 +104,25 @@ describe("wallet-api probes", () => {
     await http().get("/healthz").expect(200, { status: "ok" });
   });
 
+  it("/readyz answers 503 when shutdown begins while a check is pending", async () => {
+    const shutdown = app.get(ShutdownService);
+    app.get(HealthService).register({
+      name: "slow",
+      // Passes, but only after shutdown has begun.
+      check: () => {
+        shutdown.begin();
+        return Promise.resolve();
+      },
+      timeoutMs: 100,
+    });
+    await http()
+      .get("/readyz")
+      .expect(503, {
+        status: "not_ready",
+        checks: [{ name: "shutdown", ok: false, error: "shutting down" }],
+      });
+  });
+
   it("refuses two checks with the same name", () => {
     const health = app.get(HealthService);
     const check = { name: "dup", check: () => Promise.resolve(), timeoutMs: 1 };

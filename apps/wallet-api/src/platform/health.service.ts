@@ -9,12 +9,13 @@ import { ShutdownService } from "./shutdown.service.js";
 
 const logger = new Logger("platform");
 
-/** The check result reported once shutdown has begun. */
-const SHUTTING_DOWN: CheckResult = {
-  name: "shutdown",
-  ok: false,
-  error: "shutting down",
-};
+/** The readiness body once shutdown has begun. */
+function shuttingDown(): ReadinessBody {
+  return {
+    status: "not_ready",
+    checks: [{ name: "shutdown", ok: false, error: "shutting down" }],
+  };
+}
 
 /**
  * Liveness and readiness of a runnable (CAP-9). Checks register here (Story
@@ -38,12 +39,15 @@ export class HealthService {
     return { status: "ok" };
   }
 
-  /** Runs every check concurrently, each bounded by its own timeout. */
+  /**
+   * Runs every check concurrently, each bounded by its own timeout. Not ready
+   * once shutdown has begun, checked again after the checks, since shutdown
+   * can begin while one is pending.
+   */
   async readiness(): Promise<ReadinessBody> {
-    if (this.shutdown.isShuttingDown) {
-      return { status: "not_ready", checks: [SHUTTING_DOWN] };
-    }
+    if (this.shutdown.isShuttingDown) return shuttingDown();
     const checks = await Promise.all(this.checks.map(runCheck));
+    if (this.shutdown.isShuttingDown) return shuttingDown();
     return {
       status: checks.every((c) => c.ok) ? "ready" : "not_ready",
       checks,
