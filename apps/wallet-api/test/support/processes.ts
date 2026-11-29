@@ -20,7 +20,10 @@ export interface Spawned {
   child: ChildProcess;
   stdout: () => string;
   stderr: () => string;
-  /** Resolves with the exit code once the process has exited. */
+  /**
+   * Resolves with the exit code once the process has exited and its output
+   * streams have closed, so `stdout()` and `stderr()` are complete.
+   */
   exited: Promise<number | null>;
 }
 
@@ -40,7 +43,9 @@ export function spawnBuilt(
   let err = "";
   child.stdout.setEncoding("utf8").on("data", (d: string) => (out += d));
   child.stderr.setEncoding("utf8").on("data", (d: string) => (err += d));
-  const exited = once(child, "exit").then(([code]) => code as number | null);
+  // `close`, not `exit`: `exit` can fire while stdout/stderr still hold
+  // unread output, and callers read it right after awaiting this.
+  const exited = once(child, "close").then(([code]) => code as number | null);
   return { child, stdout: () => out, stderr: () => err, exited };
 }
 
