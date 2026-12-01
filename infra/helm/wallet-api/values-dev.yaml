@@ -1,0 +1,11 @@
+# Dev on EKS (Story 2.3 fills this in). No secret value ever goes here:
+# DB_USER / DB_PASSWORD come from SSM through External Secrets.
+env:
+  APP_ENV: dev
+  LOG_LEVEL: info
+  # DB_HOST, DB_PORT, DB_NAME: the session's RDS endpoint (Story 2.3).
+
+envFromSecrets: []
+
+ingress:
+  className: alb

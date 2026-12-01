@@ -102,7 +102,7 @@ describe("traceparent middleware", () => {
 
   it("reuses a valid trace-id and answers with a new span", async () => {
     const res = await request(app.getHttpServer())
-      .post("/trace")
+      .post("/api/trace")
       .set("traceparent", VALID)
       .send({ n: 1 })
       .expect(200);
@@ -118,7 +118,7 @@ describe("traceparent middleware", () => {
     ["an all-zero trace-id", `00-${"0".repeat(32)}-b7ad6b7169203331-01`],
     ["version ff", `ff-${TRACE_ID}-b7ad6b7169203331-01`],
   ])("generates a new trace-id for %s", async (_, header) => {
-    const req = request(app.getHttpServer()).post("/trace");
+    const req = request(app.getHttpServer()).post("/api/trace");
     if (header) req.set("traceparent", header);
     const res = await req.send({ n: 2 }).expect(200);
     const id = bodyOf<Traced>(res).correlationId;
@@ -130,7 +130,7 @@ describe("traceparent middleware", () => {
   it("gives concurrent requests separate ids", async () => {
     const results = await Promise.all(
       Array.from({ length: 5 }, (_, n) =>
-        request(app.getHttpServer()).post("/trace").send({ n }),
+        request(app.getHttpServer()).post("/api/trace").send({ n }),
       ),
     );
     const ids = results.map((r) => bodyOf<Traced>(r).correlationId);
@@ -139,7 +139,7 @@ describe("traceparent middleware", () => {
 
   it("sets traceparent on error responses too", async () => {
     const res = await request(app.getHttpServer())
-      .post("/trace")
+      .post("/api/trace")
       .set("traceparent", VALID)
       .set("content-type", "application/json")
       .send("{bad")

@@ -1,0 +1,33 @@
+# Defaults shared by every environment. values-local.yaml / values-dev.yaml
+# set the per-environment config; deploy.sh sets image.tag to the git SHA.
+# The worker runs the wallet-api image with dist/worker.js.
+
+image:
+  repository: wallet-api
+  # Required, set with --set image.tag=<git sha>. Never "latest".
+  tag: ""
+  pullPolicy: IfNotPresent
+
+# Port of the /healthz and /readyz probe server; also passed as HEALTH_PORT.
+healthPort: 3001
+
+# Non-secret config as env vars (AD-25). Strings only.
+env: {}
+
+# Secrets whose keys become env vars (DB_USER, DB_PASSWORD).
+envFromSecrets: []
+
+# Story 1.2 handoff (runtime-conventions.md § Story 1.3 handoff).
+preStopSleepSeconds: 5
+terminationGracePeriodSeconds: 40
+
+readinessProbe:
+  periodSeconds: 5
+  timeoutSeconds: 3
+  failureThreshold: 1
+livenessProbe:
+  periodSeconds: 10
+  timeoutSeconds: 3
+  failureThreshold: 3
+
+resources: {}

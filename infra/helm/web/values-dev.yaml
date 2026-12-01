@@ -1,0 +1,3 @@
+# Dev on EKS (Story 2.3 fills this in).
+ingress:
+  className: alb

@@ -65,7 +65,7 @@ $ echo $?
 
 ## Where it lives
 
-- Schemas: `apps/wallet-api/src/platform/config.schema.ts`. Story 1.3 adds `DATABASE_URL` to `sharedConfigSchema`.
+- Schemas: `apps/wallet-api/src/platform/config.schema.ts`. Story 1.3 added the discrete `DB_*` variables (`dbConfigSchema`, in the api and worker schemas) and `migrateConfigSchema` for `migrate.js`, which adds `DB_MASTER_USER` / `DB_MASTER_PASSWORD`. Both roots' config module also export `DATABASE_CONFIG`.
 - Parse, boot exit and providers: `apps/wallet-api/src/platform/config.service.ts`. Types and tokens are in `config.types.ts`.
 - DI: `apps/wallet-api/src/platform/config.module.ts`, a `@Global()` `PlatformConfigModule` whose `forApi()` / `forWorker()` provide and export `API_CONFIG` / `WORKER_CONFIG`, so providers in any module can inject them.
 - Roots: `main.ts` / `worker.ts` parse before `NestFactory`, and `AppModule` / `WorkerModule` import `PlatformConfigModule.forApi()` / `.forWorker()`.

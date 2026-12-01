@@ -1,0 +1,56 @@
+# The migration Job (AD-23): runs dist/migrate.js from the wallet-api image
+# before any helm upgrade. Not part of a chart release; deploy.sh fills the
+# __PLACEHOLDERS__ (image and the non-secret DB_* from the wallet-api
+# values file) and applies it. The same manifest serves local and dev.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: wallet-migrate
+  labels:
+    app.kubernetes.io/name: wallet-migrate
+    app.kubernetes.io/part-of: astoren
+spec:
+  # A failed migration fails the deploy; it is never retried blindly.
+  backoffLimit: 0
+  activeDeadlineSeconds: 300
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: wallet-migrate
+        app.kubernetes.io/part-of: astoren
+    spec:
+      restartPolicy: Never
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        runAsGroup: 1000
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: migrate
+          image: __IMAGE__
+          imagePullPolicy: IfNotPresent
+          command: ["node", "dist/migrate.js"]
+          env:
+            - name: APP_ENV
+              value: __APP_ENV__
+            - name: LOG_LEVEL
+              value: __LOG_LEVEL__
+            - name: DB_HOST
+              value: __DB_HOST__
+            - name: DB_PORT
+              value: "__DB_PORT__"
+            - name: DB_NAME
+              value: __DB_NAME__
+          # DB_USER / DB_PASSWORD (app role) and DB_MASTER_USER /
+          # DB_MASTER_PASSWORD (master user).
+          envFrom:
+            - secretRef:
+                name: wallet-db-app
+            - secretRef:
+                name: wallet-db-master
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]

@@ -1,10 +1,17 @@
 import type { FactoryProvider } from "@nestjs/common";
 import { z } from "zod";
-import { apiConfigSchema, workerConfigSchema } from "./config.schema.js";
+import {
+  apiConfigSchema,
+  migrateConfigSchema,
+  workerConfigSchema,
+} from "./config.schema.js";
 import {
   API_CONFIG,
+  DATABASE_CONFIG,
   WORKER_CONFIG,
   type ApiConfig,
+  type DatabaseConfig,
+  type MigrateConfig,
   type WorkerConfig,
 } from "./config.types.js";
 
@@ -41,6 +48,15 @@ export const parseApiConfig = (env: Env): ApiConfig =>
 export const parseWorkerConfig = (env: Env): WorkerConfig =>
   parseConfig(workerConfigSchema, env);
 
+export const parseMigrateConfig = (env: Env): MigrateConfig =>
+  parseConfig(migrateConfigSchema, env);
+
+/** The database variables of an already parsed runnable config. */
+export function databaseConfigOf(config: DatabaseConfig): DatabaseConfig {
+  const { DB_HOST, DB_PORT, DB_NAME, DB_USER, DB_PASSWORD } = config;
+  return { DB_HOST, DB_PORT, DB_NAME, DB_USER, DB_PASSWORD };
+}
+
 /**
  * Runs a config parse at boot. On a `ConfigError` it writes the message to
  * stderr and exits 1, before any listener starts.
@@ -66,3 +82,14 @@ export const workerConfigProvider: FactoryProvider<WorkerConfig> = {
   provide: WORKER_CONFIG,
   useFactory: () => parseWorkerConfig(process.env),
 };
+
+/** `DATABASE_CONFIG`, derived from the runnable's parsed config token. */
+export function databaseConfigProvider(
+  configToken: typeof API_CONFIG | typeof WORKER_CONFIG,
+): FactoryProvider<DatabaseConfig> {
+  return {
+    provide: DATABASE_CONFIG,
+    useFactory: (config: ApiConfig | WorkerConfig) => databaseConfigOf(config),
+    inject: [configToken],
+  };
+}
