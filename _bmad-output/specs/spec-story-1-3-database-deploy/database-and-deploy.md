@@ -25,7 +25,7 @@ All required, no defaults in code, zod-validated at boot (AD-25). Story 1.2's `A
 | `DB_USER`, `DB_PASSWORD` | yes | yes | yes | App role. migrate uses them only to create the role and set its password |
 | `DB_MASTER_USER`, `DB_MASTER_PASSWORD` | no | no | yes | Master user: bootstrap, DDL, migrations |
 
-Locally the values are fixed defaults committed in the compose file and `values-local.yaml`; `deploy.sh` writes them into plain Kubernetes Secrets. In dev they come from SSM through External Secrets (Story 2.3); `values-dev.yaml` carries no secret value.
+Locally the non-secret values are in `values-local.yaml`, and the users and passwords in a gitignored `infra/local/postgres.env` created from the committed `postgres.env.example` (amended 2026-11-30); `deploy.sh` writes them into plain Kubernetes Secrets. In dev they come from SSM through External Secrets (Story 2.3); `values-dev.yaml` carries no secret value.
 
 ## Roles and grants
 
