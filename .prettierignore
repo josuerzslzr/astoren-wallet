@@ -8,3 +8,5 @@ _bmad-output/
 **/.vscode/
 **/dist-ssr/
 **/logs/
+# Helm templates are Go templates, not YAML Prettier can parse.
+infra/helm/*/templates/

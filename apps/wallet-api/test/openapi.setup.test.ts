@@ -51,14 +51,14 @@ describe("OpenAPI spike (POST /spike/echo)", () => {
     await app.close();
   });
 
-  it("serves the zod-derived request schema in /docs-json", async () => {
+  it("serves the zod-derived request schema in /api/docs-json", async () => {
     const res = await request(app.getHttpServer())
-      .get("/docs-json")
+      .get("/api/docs-json")
       .expect(200);
     const doc = res.body as OpenApiJson;
 
     const body =
-      doc.paths["/spike/echo"].post.requestBody.content["application/json"]
+      doc.paths["/api/spike/echo"].post.requestBody.content["application/json"]
         .schema;
     expect(body).toEqual({ $ref: "#/components/schemas/SpikeEchoRequest" });
 
@@ -80,10 +80,10 @@ describe("OpenAPI spike (POST /spike/echo)", () => {
 
   it("documents the success envelope around the body and the error envelope", async () => {
     const res = await request(app.getHttpServer())
-      .get("/docs-json")
+      .get("/api/docs-json")
       .expect(200);
     const doc = res.body as OpenApiJson;
-    const responses = doc.paths["/spike/echo"].post.responses;
+    const responses = doc.paths["/api/spike/echo"].post.responses;
     const schemaOf = (status: string) =>
       responses[status]?.content?.["application/json"]?.schema;
 
@@ -115,7 +115,7 @@ describe("OpenAPI spike (POST /spike/echo)", () => {
 
   it("leaves the probes out of the document", async () => {
     const res = await request(app.getHttpServer())
-      .get("/docs-json")
+      .get("/api/docs-json")
       .expect(200);
     const paths = Object.keys((res.body as OpenApiJson).paths);
     expect(paths).not.toContain("/healthz");
@@ -124,7 +124,7 @@ describe("OpenAPI spike (POST /spike/echo)", () => {
 
   it("validates the body through the Standard Schema route option", async () => {
     await request(app.getHttpServer())
-      .post("/spike/echo")
+      .post("/api/spike/echo")
       .send({ message: "hi", count: 2 })
       .expect(200, {
         returnCode: ReturnCode.Ok,
@@ -132,7 +132,7 @@ describe("OpenAPI spike (POST /spike/echo)", () => {
       });
 
     const res = await request(app.getHttpServer())
-      .post("/spike/echo")
+      .post("/api/spike/echo")
       .send({ message: "" })
       .expect(400);
     expect(errorOf(res).returnCode).toBe(ReturnCode.ValidationFailed);
@@ -140,14 +140,14 @@ describe("OpenAPI spike (POST /spike/echo)", () => {
 
   it("applies the zod default when count is omitted", async () => {
     await request(app.getHttpServer())
-      .post("/spike/echo")
+      .post("/api/spike/echo")
       .send({ message: "hi" })
       .expect(200, { returnCode: ReturnCode.Ok, body: { echoed: ["hi"] } });
   });
 
-  it("serves /docs-json unwrapped", async () => {
+  it("serves /api/docs-json unwrapped", async () => {
     const res = await request(app.getHttpServer())
-      .get("/docs-json")
+      .get("/api/docs-json")
       .expect(200);
     expect(res.body).toHaveProperty("openapi");
     expect(res.body).not.toHaveProperty("returnCode");

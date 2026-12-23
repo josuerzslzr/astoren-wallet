@@ -6,6 +6,8 @@ import { ShutdownService } from "../src/platform/shutdown.service.js";
 import { createTestApp } from "./support/http-app.js";
 import { captureOutput } from "./support/stdout.js";
 
+const DATABASE_OK = { name: "database", ok: true };
+
 describe("wallet-api probes", () => {
   let app: INestApplication<App>;
   const http = () => request(app.getHttpServer());
@@ -22,8 +24,15 @@ describe("wallet-api probes", () => {
     await http().get("/healthz").expect(200, { status: "ok" });
   });
 
-  it("/readyz answers 200 with no checks registered", async () => {
-    await http().get("/readyz").expect(200, { status: "ready", checks: [] });
+  it("/readyz answers 200 with the database check passing", async () => {
+    await http()
+      .get("/readyz")
+      .expect(200, { status: "ready", checks: [DATABASE_OK] });
+  });
+
+  it("probes stay unprefixed, outside /api", async () => {
+    await http().get("/api/healthz").expect(404);
+    await http().get("/api/readyz").expect(404);
   });
 
   it("/readyz answers 200 when every check passes", async () => {
@@ -34,7 +43,10 @@ describe("wallet-api probes", () => {
     });
     await http()
       .get("/readyz")
-      .expect(200, { status: "ready", checks: [{ name: "fake", ok: true }] });
+      .expect(200, {
+        status: "ready",
+        checks: [DATABASE_OK, { name: "fake", ok: true }],
+      });
   });
 
   it("/readyz keeps the failure reason out of the body and logs it at warn", async () => {
@@ -75,6 +87,7 @@ describe("wallet-api probes", () => {
       .expect(503, {
         status: "not_ready",
         checks: [
+          DATABASE_OK,
           { name: "ok-check", ok: true },
           { name: "failing", ok: false, error: "failed" },
         ],
@@ -92,7 +105,7 @@ describe("wallet-api probes", () => {
       .get("/readyz")
       .expect(503, {
         status: "not_ready",
-        checks: [{ name: "hangs", ok: false, error: "timeout" }],
+        checks: [DATABASE_OK, { name: "hangs", ok: false, error: "timeout" }],
       });
     expect(Date.now() - started).toBeLessThan(2_000);
   });

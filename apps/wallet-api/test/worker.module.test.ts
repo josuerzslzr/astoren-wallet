@@ -1,10 +1,11 @@
 import type { INestApplicationContext } from "@nestjs/common";
 import { NestFactory, ModulesContainer } from "@nestjs/core";
 import { WALLET_MODULES } from "../src/app.module.js";
+import { DatabaseService } from "../src/platform/database/database.service.js";
 import { HealthService } from "../src/platform/health.service.js";
 import { ShutdownService } from "../src/platform/shutdown.service.js";
 import { WorkerModule } from "../src/worker.module.js";
-import { freePort } from "./support/processes.js";
+import { freePort, waitFor } from "./support/processes.js";
 
 describe("worker runnable (WorkerModule)", () => {
   let ctx: INestApplicationContext | undefined;
@@ -17,6 +18,8 @@ describe("worker runnable (WorkerModule)", () => {
     ctx = await NestFactory.createApplicationContext(WorkerModule, {
       logger: false,
     });
+    const database = ctx.get(DatabaseService);
+    await waitFor(() => database.isInitialized, 15_000, "database connection");
   });
 
   afterEach(async () => {
@@ -42,7 +45,10 @@ describe("worker runnable (WorkerModule)", () => {
 
     const ready = await fetch(`${base}/readyz`);
     expect(ready.status).toBe(200);
-    expect(await ready.json()).toEqual({ status: "ready", checks: [] });
+    expect(await ready.json()).toEqual({
+      status: "ready",
+      checks: [{ name: "database", ok: true }],
+    });
   });
 
   it("answers 503 when a readiness check fails or shutdown has begun", async () => {
@@ -55,7 +61,10 @@ describe("worker runnable (WorkerModule)", () => {
     expect(failing.status).toBe(503);
     expect(await failing.json()).toEqual({
       status: "not_ready",
-      checks: [{ name: "failing", ok: false, error: "failed" }],
+      checks: [
+        { name: "database", ok: true },
+        { name: "failing", ok: false, error: "failed" },
+      ],
     });
 
     ctx!.get(ShutdownService).begin();
@@ -65,7 +74,12 @@ describe("worker runnable (WorkerModule)", () => {
   });
 
   it("serves no other route", async () => {
-    for (const path of ["/", "/spike/echo", "/docs-json", "/healthz/x"]) {
+    for (const path of [
+      "/",
+      "/api/spike/echo",
+      "/api/docs-json",
+      "/healthz/x",
+    ]) {
       expect((await fetch(`${base}${path}`)).status, path).toBe(404);
     }
     const post = await fetch(`${base}/healthz`, { method: "POST" });

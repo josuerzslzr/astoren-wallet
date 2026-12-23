@@ -1,0 +1,42 @@
+# Defaults shared by every environment. values-local.yaml / values-dev.yaml
+# set the per-environment config; deploy.sh sets image.tag to the git SHA.
+
+image:
+  repository: wallet-api
+  # Required, set with --set image.tag=<git sha>. Never "latest".
+  tag: ""
+  pullPolicy: IfNotPresent
+
+replicaCount: 1
+
+# Container port; also passed to the app as PORT.
+port: 3000
+
+# Non-secret config as env vars (AD-25): APP_ENV, LOG_LEVEL, DB_HOST,
+# DB_PORT, DB_NAME. Strings only.
+env: {}
+
+# Secrets whose keys become env vars (DB_USER, DB_PASSWORD).
+envFromSecrets: []
+
+ingress:
+  enabled: true
+  # ingress-nginx locally, the AWS Load Balancer Controller in dev.
+  className: ""
+  # wallet-api serves /api itself (Nest global prefix): no rewrite.
+  path: /api
+
+# Story 1.2 handoff (runtime-conventions.md § Story 1.3 handoff).
+preStopSleepSeconds: 5
+terminationGracePeriodSeconds: 40
+
+readinessProbe:
+  periodSeconds: 5
+  timeoutSeconds: 3
+  failureThreshold: 1
+livenessProbe:
+  periodSeconds: 10
+  timeoutSeconds: 3
+  failureThreshold: 3
+
+resources: {}

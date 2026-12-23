@@ -150,36 +150,36 @@ describe("envelope and exception filter", () => {
   describe("success", () => {
     it("wraps an object, keeping GET's 200", async () => {
       await http()
-        .get("/t/object")
+        .get("/api/t/object")
         .expect(200, { returnCode: ReturnCode.Ok, body: { a: 1 } });
     });
 
     it("wraps an empty array as body", async () => {
       await http()
-        .get("/t/array")
+        .get("/api/t/array")
         .expect(200, { returnCode: ReturnCode.Ok, body: [] });
     });
 
     it("omits body when the handler returns nothing", async () => {
-      const res = await http().get("/t/nothing").expect(200);
+      const res = await http().get("/api/t/nothing").expect(200);
       expect(res.body).toStrictEqual({ returnCode: ReturnCode.Ok });
     });
 
     it("keeps POST's default 201", async () => {
       await http()
-        .post("/t/created")
+        .post("/api/t/created")
         .expect(201, { returnCode: ReturnCode.Ok, body: { id: "x" } });
     });
 
     it("leaves @RawResponse() routes unwrapped", async () => {
-      await http().get("/t/raw").expect(200, { plain: true });
+      await http().get("/api/t/raw").expect(200, { plain: true });
     });
   });
 
   describe("validation (code 100)", () => {
     it("names the nested path of a failing body field", async () => {
       const res = await http()
-        .post("/t/nested")
+        .post("/api/t/nested")
         .send({ order: { items: [{ qty: 1 }, { qty: 0 }] } })
         .expect(400);
       expect(errorOf(res).returnCode).toBe(ReturnCode.ValidationFailed);
@@ -190,13 +190,13 @@ describe("envelope and exception filter", () => {
     });
 
     it("rejects an invalid query", async () => {
-      const res = await http().get("/t/query?limit=500").expect(400);
+      const res = await http().get("/api/t/query?limit=500").expect(400);
       expect(errorOf(res).returnCode).toBe(ReturnCode.ValidationFailed);
       expect(issuesOf(res)[0].path).toEqual(["limit"]);
     });
 
     it("rejects an invalid param", async () => {
-      const res = await http().get("/t/param/not-a-uuid").expect(400);
+      const res = await http().get("/api/t/param/not-a-uuid").expect(400);
       expect(errorOf(res).returnCode).toBe(ReturnCode.ValidationFailed);
       expect(issuesOf(res)[0]).toMatchObject({
         path: ["id"],
@@ -206,7 +206,7 @@ describe("envelope and exception filter", () => {
 
     it("passes a valid query through the schema", async () => {
       await http()
-        .get("/t/query?limit=5")
+        .get("/api/t/query?limit=5")
         .expect(200, { returnCode: ReturnCode.Ok, body: { limit: 5 } });
     });
   });
@@ -214,7 +214,7 @@ describe("envelope and exception filter", () => {
   describe("malformed requests (code 104)", () => {
     it("answers invalid JSON with 400 / 104", async () => {
       const res = await http()
-        .post("/t/nested")
+        .post("/api/t/nested")
         .set("content-type", "application/json")
         .send("{bad")
         .expect(400);
@@ -226,7 +226,7 @@ describe("envelope and exception filter", () => {
 
     it("answers a body above the parser limit with 413 / 104", async () => {
       const res = await http()
-        .post("/t/nested")
+        .post("/api/t/nested")
         .set("content-type", "application/json")
         .send(JSON.stringify({ pad: "x".repeat(200_000) }))
         .expect(413);
@@ -236,17 +236,17 @@ describe("envelope and exception filter", () => {
 
   describe("other errors", () => {
     it("answers an unknown route with 404 / 103", async () => {
-      const res = await http().get("/nope").expect(404);
+      const res = await http().get("/api/nope").expect(404);
       expect(errorOf(res).returnCode).toBe(ReturnCode.RouteNotFound);
     });
 
     it("maps Nest's ForbiddenException to 403 / 102", async () => {
-      const res = await http().get("/t/forbidden-nest").expect(403);
+      const res = await http().get("/api/t/forbidden-nest").expect(403);
       expect(errorOf(res).returnCode).toBe(ReturnCode.Forbidden);
     });
 
     it("maps the platform ForbiddenError to 403 / 102 with its message", async () => {
-      await http().get("/t/forbidden-typed").expect(403, {
+      await http().get("/api/t/forbidden-typed").expect(403, {
         returnCode: ReturnCode.Forbidden,
         errorMessage: "not your wallet",
       });
@@ -256,7 +256,7 @@ describe("envelope and exception filter", () => {
       const output = captureOutput();
       let res: request.Response;
       try {
-        res = await http().get("/t/boom").expect(500);
+        res = await http().get("/api/t/boom").expect(500);
       } finally {
         output.restore();
       }
@@ -270,7 +270,7 @@ describe("envelope and exception filter", () => {
     });
 
     it("maps an unmapped 4xx HttpException to 199 with its own status and message", async () => {
-      await http().get("/t/conflict").expect(409, {
+      await http().get("/api/t/conflict").expect(409, {
         returnCode: ReturnCode.Unexpected,
         errorMessage: "x",
       });
@@ -279,7 +279,7 @@ describe("envelope and exception filter", () => {
     it("maps an unmapped 5xx HttpException to 199 with the generic message", async () => {
       const output = captureOutput();
       try {
-        await http().get("/t/unavailable").expect(503, {
+        await http().get("/api/t/unavailable").expect(503, {
           returnCode: ReturnCode.Unexpected,
           errorMessage: "Internal server error",
         });
@@ -289,17 +289,17 @@ describe("envelope and exception filter", () => {
     });
 
     it("maps Nest's UnauthorizedException to 401 / 101", async () => {
-      const res = await http().get("/t/unauthorized").expect(401);
+      const res = await http().get("/api/t/unauthorized").expect(401);
       expect(errorOf(res).returnCode).toBe(ReturnCode.Unauthenticated);
     });
 
     it("keeps an exception's own code when its cause looks like a parser error", async () => {
-      const res = await http().get("/t/forbidden-with-cause").expect(403);
+      const res = await http().get("/api/t/forbidden-with-cause").expect(403);
       expect(errorOf(res).returnCode).toBe(ReturnCode.Forbidden);
     });
 
     it("gives a guard error on a @RawResponse() route Nest's default handling", async () => {
-      await http().get("/t/raw-guarded").expect(401, {
+      await http().get("/api/t/raw-guarded").expect(401, {
         message: "guard said no",
         error: "Unauthorized",
         statusCode: 401,
@@ -307,7 +307,7 @@ describe("envelope and exception filter", () => {
     });
 
     it("gives a @RawResponse() route Nest's default error handling", async () => {
-      await http().get("/t/raw-boom").expect(403, {
+      await http().get("/api/t/raw-boom").expect(403, {
         message: "raw route",
         error: "Forbidden",
         statusCode: 403,

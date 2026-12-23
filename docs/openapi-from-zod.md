@@ -34,14 +34,14 @@ That one schema both validates the body (`StandardSchemaValidationPipe`, registe
 
 - Sample schema: `packages/contracts/src/spike.schema.ts` (`spikeEchoRequestSchema`).
 - Sample route: `apps/wallet-api/src/platform/spike.controller.ts` (`POST /spike/echo`).
-- Document setup: `apps/wallet-api/src/openapi.setup.ts`. It serves Swagger UI at `/docs` and the JSON at `/docs-json`.
-- Test: `apps/wallet-api/test/openapi.setup.test.ts` asserts that the `$ref` and the component's constraints are in `/docs-json` and that invalid bodies get a 400.
+- Document setup: `apps/wallet-api/src/openapi.setup.ts`. It serves Swagger UI at `/api/docs` and the JSON at `/api/docs-json` (under the `/api` global prefix since Story 1.3).
+- Test: `apps/wallet-api/test/openapi.setup.test.ts` asserts that the `$ref` and the component's constraints are in `/api/docs-json` and that invalid bodies get a 400.
 
 Try it locally:
 
 ```sh
 pnpm --filter wallet-api build && pnpm --filter wallet-api start
-curl -s localhost:3000/docs-json | grep spike
+curl -s localhost:3000/api/docs-json | grep spike
 ```
 
 ## Follow-ups for Story 1.2

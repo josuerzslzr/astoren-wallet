@@ -9,6 +9,7 @@ import { once } from "node:events";
 import { request as httpRequest } from "node:http";
 import { connect } from "node:net";
 import { FORCED_EXIT_AFTER_MS } from "../src/platform/shutdown.service.js";
+import { databaseEnv } from "./support/database.js";
 import {
   freePort,
   spawnBuilt,
@@ -16,7 +17,25 @@ import {
   type Spawned,
 } from "./support/processes.js";
 
-const BASE_ENV = { APP_ENV: "local", LOG_LEVEL: "info" };
+const baseEnv = () => ({
+  APP_ENV: "local",
+  LOG_LEVEL: "info",
+  ...databaseEnv(),
+});
+
+/** Polls the worker's `/readyz` until it answers 200 (the database is connected). */
+async function waitReady(port: number): Promise<Response> {
+  let last: Response | undefined;
+  await waitFor(
+    async () => {
+      last = await fetch(`http://127.0.0.1:${port}/readyz`);
+      return last.status === 200;
+    },
+    15_000,
+    "worker to be ready",
+  );
+  return last!;
+}
 
 /** Resolves true if a TCP connection to the port is accepted. */
 function canConnect(port: number): Promise<boolean> {
@@ -49,7 +68,7 @@ describe("api graceful shutdown (spawned dist/main.js)", () => {
 
   it("finishes an in-flight request, refuses new connections and exits 0", async () => {
     const port = await freePort();
-    run = spawnBuilt("main", { ...BASE_ENV, PORT: String(port) });
+    run = spawnBuilt("main", { ...baseEnv(), PORT: String(port) });
     await waitFor(() => canConnect(port), 15_000, "api to listen");
 
     // The slow request: headers sent, body held back until after SIGTERM.
@@ -62,7 +81,7 @@ describe("api graceful shutdown (spawned dist/main.js)", () => {
       host: "127.0.0.1",
       port,
       method: "POST",
-      path: "/spike/echo",
+      path: "/api/spike/echo",
       headers: {
         "content-type": "application/json",
         "content-length": Buffer.byteLength(payload),
@@ -108,14 +127,16 @@ describe("api graceful shutdown (spawned dist/main.js)", () => {
     expect(
       lines.some(
         (l) =>
-          l.msg === "request" && l.route === "/spike/echo" && l.status === 200,
+          l.msg === "request" &&
+          l.route === "/api/spike/echo" &&
+          l.status === 200,
       ),
     ).toBe(true);
   }, 30_000);
 
   it("exits 0 promptly on SIGTERM when idle", async () => {
     const port = await freePort();
-    run = spawnBuilt("main", { ...BASE_ENV, PORT: String(port) });
+    run = spawnBuilt("main", { ...baseEnv(), PORT: String(port) });
     await waitFor(() => canConnect(port), 15_000, "api to listen");
     run.child.kill("SIGTERM");
     expect(await run.exited).toBe(0);
@@ -126,14 +147,13 @@ describe("worker lifecycle (spawned dist/worker.js)", () => {
   it("honours LOG_LEVEL: at error, info lines are not written", async () => {
     const port = await freePort();
     const run = spawnBuilt("worker", {
-      APP_ENV: "local",
+      ...baseEnv(),
       LOG_LEVEL: "error",
       HEALTH_PORT: String(port),
     });
     try {
       await waitFor(() => canConnect(port), 15_000, "probe server to listen");
-      const ready = await fetch(`http://127.0.0.1:${port}/readyz`);
-      expect(ready.status).toBe(200);
+      await waitReady(port);
       run.child.kill("SIGTERM");
       expect(await run.exited).toBe(0);
       expect(run.stdout()).not.toContain("probe server listening");
@@ -145,14 +165,16 @@ describe("worker lifecycle (spawned dist/worker.js)", () => {
   it("serves probes on HEALTH_PORT, then closes them and exits 0 on SIGTERM", async () => {
     const port = await freePort();
     const run = spawnBuilt("worker", {
-      ...BASE_ENV,
+      ...baseEnv(),
       HEALTH_PORT: String(port),
     });
     try {
       await waitFor(() => canConnect(port), 15_000, "probe server to listen");
-      const ready = await fetch(`http://127.0.0.1:${port}/readyz`);
-      expect(ready.status).toBe(200);
-      expect(await ready.json()).toEqual({ status: "ready", checks: [] });
+      const ready = await waitReady(port);
+      expect(await ready.json()).toEqual({
+        status: "ready",
+        checks: [{ name: "database", ok: true }],
+      });
 
       run.child.kill("SIGTERM");
       expect(await run.exited).toBe(0);

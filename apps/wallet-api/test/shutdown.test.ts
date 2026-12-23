@@ -1,6 +1,7 @@
 import {
   Controller,
   Get,
+  Inject,
   Injectable,
   type INestApplication,
   type INestApplicationContext,
@@ -9,6 +10,7 @@ import {
 } from "@nestjs/common";
 import type { Server } from "node:http";
 import type { AddressInfo } from "node:net";
+import { DataSource } from "typeorm";
 import {
   enableGracefulShutdown,
   SHUTDOWN_SIGNALS,
@@ -119,7 +121,7 @@ describe("Nest 12 shutdown order (Story 1.3 handoff)", () => {
 
   it("drains in-flight requests before onApplicationShutdown runs", async () => {
     const { port } = (app.getHttpServer() as Server).address() as AddressInfo;
-    const response = fetch(`http://127.0.0.1:${port}/slow`);
+    const response = fetch(`http://127.0.0.1:${port}/api/slow`);
     await vi.waitFor(() => expect(events).toContain("request started"));
 
     closing = app.close();
@@ -140,5 +142,72 @@ describe("Nest 12 shutdown order (Story 1.3 handoff)", () => {
       "request finished",
       "onApplicationShutdown (pool closes here)",
     ]);
+  });
+});
+
+/** Records the order of a DB-backed request and the DataSource's destroy. */
+const dbEvents: string[] = [];
+let releaseDb: () => void = () => {};
+
+@Controller("db-slow")
+class DbSlowController {
+  constructor(@Inject(DataSource) private readonly dataSource: DataSource) {}
+
+  @Get()
+  async slow() {
+    dbEvents.push("request started");
+    await new Promise<void>((r) => (releaseDb = r));
+    // Runs after close has begun: the pool must still be open.
+    const rows =
+      await this.dataSource.query<{ one: number }[]>("SELECT 1 AS one");
+    dbEvents.push("query finished");
+    return { one: rows[0].one };
+  }
+}
+
+describe("DataSource close order (CAP-7)", () => {
+  let app: INestApplication;
+  let closing: Promise<void> | undefined;
+
+  beforeEach(async () => {
+    dbEvents.length = 0;
+    releaseDb = () => {};
+    closing = undefined;
+    app = await createTestApp({ extra: { controllers: [DbSlowController] } });
+    await app.listen(0, "127.0.0.1");
+    const dataSource = app.get(DataSource);
+    const destroy = dataSource.destroy.bind(dataSource);
+    vi.spyOn(dataSource, "destroy").mockImplementation(() => {
+      dbEvents.push("data source destroyed");
+      return destroy();
+    });
+  });
+
+  afterEach(async () => {
+    releaseDb();
+    await (closing ?? app.close());
+    vi.restoreAllMocks();
+  });
+
+  it("destroys the pool only after an in-flight request's query has finished", async () => {
+    const { port } = (app.getHttpServer() as Server).address() as AddressInfo;
+    const response = fetch(`http://127.0.0.1:${port}/api/db-slow`);
+    await vi.waitFor(() => expect(dbEvents).toContain("request started"));
+
+    closing = app.close();
+    await new Promise((r) => setTimeout(r, 50));
+    expect(dbEvents).not.toContain("data source destroyed");
+
+    releaseDb();
+    const res = await response;
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ returnCode: 0, body: { one: 1 } });
+    await closing;
+    expect(dbEvents).toEqual([
+      "request started",
+      "query finished",
+      "data source destroyed",
+    ]);
+    expect(app.get(DataSource).isInitialized).toBe(false);
   });
 });

@@ -65,6 +65,7 @@ flowchart TB
 
 - **Node 26 LTS** (`.nvmrc`). `engines.node` is `>=26` and `.npmrc` sets `engine-strict=true`, so `pnpm install` fails on an older Node. Run `nvm use` first.
 - **pnpm 10**, pinned through `packageManager`. Node 25+ no longer bundles corepack, so install it once per Node version: `npm install -g corepack && corepack enable` (or `npm install -g` the pnpm version named in `packageManager`).
+- **Docker** with Compose v2 (`docker compose`). The local PostgreSQL 18 runs in compose, and the wallet-api tests start their own PostgreSQL through Testcontainers, so `pnpm turbo test` fails without a running Docker daemon. The minikube deploy needs more tools, listed in [`infra/README.md`](infra/README.md).
 
 ## One command
 
@@ -92,7 +93,7 @@ The root scripts `pnpm build`, `pnpm lint` and `pnpm test` run the same Turborep
 | `packages/contracts` | `@astoren/contracts`: zod v4 schemas. |
 | `packages/money` | `@astoren/money`: decimal.js based money helpers. |
 | `docs/` | Decision notes (`openapi-from-zod.md`) and `partner-specs/`. |
-| `infra/` | Terraform, Helm and deploy scripts (placeholders for now). |
+| `infra/` | Helm charts, the migration Job, local compose PostgreSQL and `deploy.sh` ([`infra/README.md`](infra/README.md)). Terraform will come with the dev environment. |
 | `tooling/` | Root checks (Vitest): `boundaries/` (lint boundary fixtures), `tests-layout/` and `toolchain/` (Node 26 pin). |
 
 ## Module boundaries
@@ -115,11 +116,16 @@ wallet-api and the worker have no defaults in code: they refuse to start without
 ## Running locally
 
 ```sh
-cp apps/wallet-api/.env.example apps/wallet-api/.env   # once; .env is gitignored
-pnpm --filter wallet-api start           # api on :3000, OpenAPI JSON at /docs-json
+cp infra/local/postgres.env.example infra/local/postgres.env   # once; gitignored, set both passwords
+docker compose -f infra/local/compose.yaml up -d --wait   # PostgreSQL 18 on :5432
+cp apps/wallet-api/.env.example apps/wallet-api/.env   # once; gitignored, same passwords as postgres.env
+pnpm --filter wallet-api migrate         # build, then migrate the local database
+pnpm --filter wallet-api start           # api on :3000, OpenAPI at /api/docs
 pnpm --filter wallet-api start:worker    # worker (after a build), probes on :3001
 pnpm --filter web dev
 ```
+
+The whole stack on minikube, against the same PostgreSQL: `infra/scripts/deploy.sh local` (see [`infra/README.md`](infra/README.md)).
 
 ## License
 

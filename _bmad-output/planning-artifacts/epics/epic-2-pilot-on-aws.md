@@ -76,7 +76,7 @@ So that I pay for the cluster and database only while I'm working (ADR-26).
 
 **Given** the persistent root applied
 **When** I run `infra/scripts/session.sh up`
-**Then** the session root (state in the persistent bucket) creates: a VPC across two AZs with public subnets and an internet gateway and **no NAT gateway** (the plan contains no `aws_nat_gateway`); an EKS 1.36 cluster with a managed node group sized from tfvars and the Pod Identity agent add-on; an EKS access entry for my admin principal; and writes a kubeconfig context for it locally (never committed)
+**Then** the session root (state in the persistent bucket) creates: a VPC across two AZs with public subnets and an internet gateway and **no NAT gateway** (the plan contains no `aws_nat_gateway`); an EKS 1.35 cluster with a managed node group sized from tfvars and the Pod Identity agent add-on; an EKS access entry for my admin principal; and writes a kubeconfig context for it locally (never committed)
 **And** RDS PostgreSQL 18.6 (single-AZ, smallest suitable class, storage encrypted, `publicly_accessible = false`, a security group allowing 5432 only from the node security group, `skip_final_snapshot`, no deletion protection) with a generated master password stored as an SSM `SecureString` under `/astoren-wallet/dev/session/`
 **And** an S3 receipts bucket (public access blocked, encrypted, `force_destroy`) for AD-31. Its browser CORS rule is added in Story 2.4, once the public origin exists
 **And** the database host, port, name and user, the bucket name and other session outputs are written as SSM parameters under `/astoren-wallet/dev/session/`, so they disappear with the session
@@ -113,11 +113,11 @@ So that the same deploy path I use locally proves the wallet runs on AWS against
 
 **Given** the dev charts
 **When** pods and the migration Job start
-**Then** their env comes from Kubernetes Secrets synced by `ExternalSecret`s from SSM (database host, port, name, user and password at this point; later stories add their own). A missing value fails the pod at boot through the zod config schema, and no secret value appears in `values-dev.yaml` (AD-25)
+**Then** their env comes from Kubernetes Secrets synced by `ExternalSecret`s from SSM (database host, port and name, the app user and password, and for the migration Job only the master user and password, at this point; later stories add their own). A missing value fails the pod at boot through the zod config schema, and no secret value appears in `values-dev.yaml` (AD-25)
 
 **Given** the deploy finished
 **When** I `kubectl port-forward` to wallet-api and call `/healthz` and `/readyz`
-**Then** liveness answers 200, readiness reports the RDS connection as up, and the migration Job's log shows every migration applied to RDS (the per-module schemas exist)
+**Then** liveness answers 200, readiness reports the RDS connection as up, and the migration Job's log shows the app role created and every migration applied to RDS (the per-module schemas exist), and wallet-api connects as the DML-only app role
 **And** after `session.sh down` and `up`, a fresh `deploy.sh dev` reaches the same state on an empty RDS
 
 ### Story 2.4: Public HTTPS entry: ALB behind CloudFront
