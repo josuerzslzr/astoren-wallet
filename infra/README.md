@@ -12,13 +12,13 @@ Deploy path of every story (AD-26). Story 1.3 builds the local one; dev on AWS (
 
 ## Local deploy
 
-Needs docker, minikube 1.38.x and Helm 4, and `infra/local/postgres.env` created once from the example with both passwords set (`deploy.sh` stops with instructions while it is missing or a password is empty):
+Needs Docker with Compose v2 (`docker compose`), minikube 1.38.x, Helm 4 and git, and `infra/local/postgres.env` created once from the example with both passwords set (`deploy.sh` stops with instructions while it is missing or a password is empty):
 
 ```sh
 cp infra/local/postgres.env.example infra/local/postgres.env   # then set POSTGRES_PASSWORD and DB_PASSWORD
 ```
 
- `kubectl` is used when on `PATH`, otherwise `minikube kubectl --`.
+`kubectl` is used when on `PATH`, otherwise `minikube kubectl --`.
 
 ```sh
 infra/scripts/deploy.sh local              # whole stack
