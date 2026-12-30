@@ -40,7 +40,17 @@ export async function createTestApp({
   await app.init();
   if (waitForDatabase) {
     const database = app.get(DatabaseService);
-    await waitFor(() => database.isInitialized, 15_000, "database connection");
+    try {
+      await waitFor(
+        () => database.isInitialized,
+        15_000,
+        "database connection",
+      );
+    } catch (error) {
+      // Close what init() opened, so a failing test leaks nothing.
+      await app.close();
+      throw error;
+    }
   }
   return app;
 }

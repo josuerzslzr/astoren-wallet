@@ -41,11 +41,12 @@ Then:
 ```sh
 curl http://$(minikube ip)/api/docs    # wallet-api Swagger UI
 curl http://$(minikube ip)/            # web
-kubectl -n astoren port-forward deploy/wallet-api 3000:3000 && curl localhost:3000/readyz
+kubectl -n astoren port-forward deploy/wallet-api 3000:3000   # keeps running; in another terminal:
+curl localhost:3000/readyz
 ```
 
 Ingress routes `/api` to wallet-api, which serves the prefix itself (dev's ALB cannot strip a prefix), and `/` to web. The probes `/healthz` and `/readyz` are not routed; wallet-worker has no route.
 
 PostgreSQL survives redeploys and `minikube delete`. Pods reach it at `host.minikube.internal:5432`, host runs at `localhost:5432` (`apps/wallet-api/README.md`). Stopping it (`docker compose -f infra/local/compose.yaml stop postgres`) turns wallet-api and wallet-worker NotReady within a probe period, without restarts; starting it makes them Ready again.
 
-The compose port publishes on all interfaces, because `host.minikube.internal` is the docker bridge gateway. `postgres.env` is gitignored, so the passwords are yours and never committed. Changing the master password there does not change an existing volume, so use `--reset-db`; the app password is reset by every migrate run.
+The compose port publishes on all interfaces, because `host.minikube.internal` is the docker bridge gateway. `postgres.env` is gitignored, so the passwords are yours and never committed. Changing the master password there does not change an existing volume, so use `--reset-db`; the app password is reset by every migrate run. Changing `DB_USER` against an existing volume creates the new role but leaves the grants with the old one (the initial migration is already recorded), so use `--reset-db` for that too.

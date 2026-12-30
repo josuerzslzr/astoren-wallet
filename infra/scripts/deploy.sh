@@ -186,7 +186,8 @@ sed \
 deadline=$((SECONDS + MIGRATE_TIMEOUT_S))
 while :; do
   # A transient API error must not end the script before the deadline.
-  status="$(kube_ns get job wallet-migrate --output 'jsonpath={.status.succeeded}/{.status.failed}' || true)"
+  status="$(kube_ns get job wallet-migrate --request-timeout=10s \
+    --output 'jsonpath={.status.succeeded}/{.status.failed}' || true)"
   [[ "$status" == 1/* ]] && break
   if [[ "$status" == */1 ]] || ((SECONDS >= deadline)); then
     echo "deploy.sh: the migration Job failed or timed out; nothing was upgraded. Its logs:" >&2
@@ -204,7 +205,7 @@ for chart in wallet-api wallet-worker web; do
     --kube-context "$KUBE_CONTEXT" \
     --namespace "$NAMESPACE" \
     --values "$HELM_DIR/$chart/values-local.yaml" \
-    --set image.tag="$TAG" \
+    --set-string image.tag="$TAG" \
     --wait --timeout 5m
 done
 
