@@ -113,6 +113,10 @@ export function uniqueName(prefix: string): string {
  *   are accepted and destroyed at once.
  * - `stall`: new connections are accepted and held without an answer, so a
  *   connection attempt stays in flight.
+ * - `stallAfterAuth`: new connections are piped until the server's first
+ *   ReadyForQuery (authentication done), then dropped silently both ways.
+ * - `blackhole()`: open piped connections stop forwarding but stay open (a
+ *   lost peer, no RST); new connections follow the current mode.
  */
 export interface DbProxy {
   readonly host: string;
@@ -121,30 +125,76 @@ export interface DbProxy {
   readonly accepted: number;
   /** Client sockets currently open. */
   readonly open: number;
+  /** Dropped (black-holed) connections whose client socket is still open. */
+  readonly dropped: number;
   up(): void;
   down(): void;
   stall(): void;
+  stallAfterAuth(): void;
+  blackhole(): void;
   close(): Promise<void>;
 }
 
-export async function startDbProxy(
-  mode: "up" | "down" | "stall" = "up",
-): Promise<DbProxy> {
+type ProxyMode = "up" | "down" | "stall" | "stallAfterAuth";
+
+/** PostgreSQL backend message type of ReadyForQuery. */
+const READY_FOR_QUERY = 0x5a;
+
+interface Pair {
+  client: Socket;
+  upstream: Socket;
+  dropped: boolean;
+}
+
+export async function startDbProxy(mode: ProxyMode = "up"): Promise<DbProxy> {
   const target = databaseInfo();
   const clients = new Set<Socket>();
   const upstreams = new Set<Socket>();
+  const pairs = new Set<Pair>();
   let stalled: Socket[] = [];
   let accepted = 0;
 
-  const pipe = (client: Socket) => {
+  const pipe = (client: Socket, dropAfterAuth = false) => {
     const upstream = connect(target.port, target.host);
+    const pair: Pair = { client, upstream, dropped: false };
+    pairs.add(pair);
     upstreams.add(upstream);
     upstream.on("close", () => upstreams.delete(upstream));
     upstream.on("error", () => client.destroy());
     client.on("error", () => upstream.destroy());
-    client.on("close", () => upstream.destroy());
+    client.on("close", () => {
+      pairs.delete(pair);
+      upstream.destroy();
+    });
     upstream.on("close", () => client.destroy());
-    client.pipe(upstream).pipe(client);
+
+    client.on("data", (chunk: Buffer) => {
+      if (!pair.dropped) upstream.write(chunk);
+    });
+    let pending = Buffer.alloc(0);
+    upstream.on("data", (chunk: Buffer) => {
+      if (pair.dropped) return;
+      if (!dropAfterAuth) {
+        client.write(chunk);
+        return;
+      }
+      // Forward whole backend messages up to the first ReadyForQuery.
+      pending = Buffer.concat([pending, chunk]);
+      let offset = 0;
+      while (pending.length - offset >= 5) {
+        const type = pending[offset];
+        const end = offset + 1 + pending.readUInt32BE(offset + 1);
+        if (pending.length < end) break;
+        offset = end;
+        if (type === READY_FOR_QUERY) {
+          client.write(pending.subarray(0, offset));
+          pair.dropped = true;
+          return;
+        }
+      }
+      client.write(pending.subarray(0, offset));
+      pending = pending.subarray(offset);
+    });
   };
 
   const server: Server = createServer((client) => {
@@ -154,7 +204,7 @@ export async function startDbProxy(
     client.on("error", () => {});
     if (mode === "down") client.destroy();
     else if (mode === "stall") stalled.push(client);
-    else pipe(client);
+    else pipe(client, mode === "stallAfterAuth");
   });
   server.listen(0, "127.0.0.1");
   await once(server, "listening");
@@ -169,6 +219,9 @@ export async function startDbProxy(
     get open() {
       return clients.size;
     },
+    get dropped() {
+      return [...pairs].filter((p) => p.dropped && !p.client.destroyed).length;
+    },
     up() {
       mode = "up";
       const waiting = stalled.filter((s) => !s.destroyed);
@@ -182,6 +235,12 @@ export async function startDbProxy(
     },
     stall() {
       mode = "stall";
+    },
+    stallAfterAuth() {
+      mode = "stallAfterAuth";
+    },
+    blackhole() {
+      for (const pair of pairs) pair.dropped = true;
     },
     async close() {
       for (const socket of [...clients, ...upstreams]) socket.destroy();

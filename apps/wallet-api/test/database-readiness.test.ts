@@ -8,6 +8,7 @@ import { DataSource } from "typeorm";
 import { parseApiConfig } from "../src/platform/config.service.js";
 import {
   CONNECTION_TIMEOUT_MS,
+  QUERY_TIMEOUT_MS,
   createDataSourceOptions,
 } from "../src/platform/database/data-source.service.js";
 import { RETRY_FIRST_DELAY_MS } from "../src/platform/database/database.service.js";
@@ -150,6 +151,56 @@ describe("a connect attempt that never gets an answer", () => {
       await app.close();
     }
   }, 20_000);
+});
+
+describe("a connection that goes silent after authentication", () => {
+  let app: INestApplication<App>;
+  const readyz = () => request(app.getHttpServer()).get("/readyz");
+
+  afterEach(async () => {
+    proxy.down();
+    await app?.close();
+  });
+
+  it("bounds initialize(): the retry loop connects once the database answers", async () => {
+    proxy.stallAfterAuth();
+    app = await createTestApp({ waitForDatabase: false });
+    await vi.waitFor(() => expect(proxy.dropped).toBeGreaterThan(0), {
+      timeout: 5_000,
+    });
+
+    proxy.up();
+    await vi.waitFor(() => readyz().expect(200, READY), {
+      timeout: QUERY_TIMEOUT_MS + RETRY_FIRST_DELAY_MS + 5_000,
+      interval: 200,
+    });
+  }, 30_000);
+
+  it("drops the dead pool client and stays ready on fresh connections", async () => {
+    proxy.up();
+    app = await createTestApp({ waitForDatabase: false });
+    await vi.waitFor(() => readyz().expect(200, READY), {
+      timeout: 15_000,
+      interval: 100,
+    });
+
+    proxy.blackhole();
+    // The check on the dead client times out (DATABASE_CHECK_TIMEOUT_MS).
+    const down = await readyz().expect(503);
+    expect(down.body).toEqual({
+      status: "not_ready",
+      checks: [{ name: "database", ok: false, error: "timeout" }],
+    });
+
+    // The timed-out query ends, the pool removes its client, and checks run
+    // on fresh connections from then on.
+    await vi.waitFor(() => expect(proxy.dropped).toBe(0), {
+      timeout: QUERY_TIMEOUT_MS + 5_000,
+      interval: 200,
+    });
+    await readyz().expect(200, READY);
+    await readyz().expect(200, READY);
+  }, 30_000);
 });
 
 describe("shutdown while the connection is being opened", () => {

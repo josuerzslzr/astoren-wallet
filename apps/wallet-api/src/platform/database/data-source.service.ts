@@ -23,6 +23,14 @@ export const DEFAULT_ENTITIES = [
 export const CONNECTION_TIMEOUT_MS = 5_000;
 
 /**
+ * Client-side cap on one app-role query, initialization queries included.
+ * `connectionTimeoutMillis` ends once authentication succeeds, so without it a
+ * connection that goes silent afterwards (a lost peer, no RST) hangs forever.
+ * Migrations (master role) are not capped; the Job's deadline bounds them.
+ */
+export const QUERY_TIMEOUT_MS = 10_000;
+
+/**
  * TypeORM's own logger, silenced. `logging: false` still lets it print
  * migration failures (with the error message) and slow queries (with their
  * SQL) to the console as plain text; migrate writes its own JSON lines
@@ -87,7 +95,12 @@ export function createDataSourceOptions(
       username: db.DB_USER,
       password: db.DB_PASSWORD,
       migrations: [],
-      extra: { connectionTimeoutMillis: CONNECTION_TIMEOUT_MS },
+      extra: {
+        connectionTimeoutMillis: CONNECTION_TIMEOUT_MS,
+        query_timeout: QUERY_TIMEOUT_MS,
+        // TCP keepalive, so the OS eventually ends a socket whose peer is gone.
+        keepAlive: true,
+      },
     };
   }
   const master = db as MigrateConfig;

@@ -6,7 +6,9 @@ import {
   type OnApplicationShutdown,
   type OnModuleInit,
 } from "@nestjs/common";
+import type { Pool } from "pg";
 import { DataSource } from "typeorm";
+import type { PostgresDriver } from "typeorm/driver/postgres/PostgresDriver.js";
 import { HealthService } from "../health.service.js";
 
 const logger = new Logger("platform");
@@ -28,6 +30,9 @@ export const DATABASE_CHECK_TIMEOUT_MS = 2_000;
  * - The `database` check fails until the DataSource is initialized, and
  *   afterwards whenever `SELECT 1` fails. The pg pool reconnects by itself
  *   once the server answers again, so readiness recovers without a restart.
+ * - Every app-role query, initialization included, is capped by
+ *   `QUERY_TIMEOUT_MS`, so an attempt that goes silent after authentication
+ *   fails and is retried instead of hanging.
  * - Shutdown: retries stop in `beforeApplicationShutdown` (before the HTTP
  *   drain); `onApplicationShutdown` (after it) awaits an attempt still in
  *   flight and destroys the DataSource if it ended up initialized. The
@@ -85,7 +90,24 @@ export class DatabaseService
     if (!this.dataSource.isInitialized) {
       throw new Error("database not connected yet");
     }
-    await this.dataSource.query("SELECT 1");
+    // Straight on the pool, to release a failed client with its error: pg-pool
+    // then removes it. TypeORM releases without the error, so a client whose
+    // query timed out on a silent connection would be handed out again.
+    const pool = (this.dataSource.driver as PostgresDriver).master as Pool;
+    const client = await pool.connect();
+    // A checked-out client emits `error` when its socket dies; the query
+    // rejects as well, so the event itself needs no handling.
+    const ignore = () => undefined;
+    client.on("error", ignore);
+    try {
+      await client.query("SELECT 1");
+      client.release();
+    } catch (error) {
+      client.release(error instanceof Error ? error : new Error(String(error)));
+      throw error;
+    } finally {
+      client.off("error", ignore);
+    }
   }
 
   private connect(): void {

@@ -26,13 +26,6 @@ deferred:
     location: >-
       apps/wallet-api/src/platform/database/cli.data-source.ts
     severity: low
-  - summary: >-
-      A black-holed database (packets dropped, no RST) may strand pool clients on hung queries, so readiness could stay 503 after the database returns.
-    evidence: |-
-      Unverified. Blind hunter and edge-case hunter: the app pool sets only connectionTimeoutMillis, no query_timeout, keepAlive or statement_timeout; the readiness check times out at 2 s but its SELECT 1 keeps its client. To settle: a proxy mode that accepts and drops traffic after connect, then count pool clients and readiness recovery time.
-    location: >-
-      apps/wallet-api/src/platform/database/data-source.service.ts
-    severity: medium (unverified)
 ---
 
 <intent-contract>

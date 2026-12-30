@@ -119,6 +119,7 @@ wallet-api and the worker have no defaults in code: they refuse to start without
 cp infra/local/postgres.env.example infra/local/postgres.env   # once; gitignored, set both passwords
 docker compose -f infra/local/compose.yaml up -d --wait   # PostgreSQL 18 on :5432
 cp apps/wallet-api/.env.example apps/wallet-api/.env   # once; gitignored, same passwords as postgres.env
+pnpm turbo build --filter=wallet-api     # wallet-api and the packages it imports (dist/)
 pnpm --filter wallet-api migrate         # build, then migrate the local database
 pnpm --filter wallet-api start           # api on :3000, OpenAPI at /api/docs
 pnpm --filter wallet-api start:worker    # worker (after a build), probes on :3001
