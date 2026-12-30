@@ -1,0 +1,18 @@
+# Build context of apps/wallet-api/Dockerfile and apps/web/Dockerfile (repo root).
+**/node_modules
+**/dist
+**/.turbo
+**/coverage
+**/*.tsbuildinfo
+**/.env
+**/.env.*
+!**/.env.example
+.git
+.husky
+.claude
+_bmad
+_bmad-output
+docs
+infra
+tooling
+*.png

@@ -31,7 +31,7 @@ A person can create a wallet (email, password, display name, email verification)
 
 ## Technical Decisions
 
-- **Stack:** Node 26 LTS, TypeScript 6.x, ESM, pnpm + Turborepo 2.11.x, NestJS 12, zod 4, decimal.js 10, eslint-plugin-boundaries 5, Vite 8 + React 19.3 + React Router 8 + TanStack Query 5 + Tailwind + shadcn/ui + lucide-react, TypeORM ≥ 1.1.3, PostgreSQL 18, Kubernetes 1.36 (minikube), Helm 4.
+- **Stack:** Node 26 LTS, TypeScript 6.x, ESM, pnpm + Turborepo 2.11.x, NestJS 12, zod 4, decimal.js 10, eslint-plugin-boundaries 5, Vite 8 + React 19.3 + React Router 8 + TanStack Query 5 + Tailwind + shadcn/ui + lucide-react, TypeORM ≥ 1.1.3, PostgreSQL 18, Kubernetes 1.35 (minikube), Helm 4.
 - **System shape:** wallet-api is one NestJS codebase with two runnables: `main.ts` (api, N instances) and `worker.ts` (singleton, `replicas: 1`, `Recreate`). Simulators are isolated NestJS apps with in-memory state. They never import wallet code, workspace packages or each other.
 - **Modules:** layered controller → service → repository, one Postgres schema per module. Cross-module calls go only through exported services along the allowed graph, and only `*.service.ts`, `*.module.ts` and `*.types.ts` cross an edge. Entities and repositories never leave their module. Lint enforces this.
 - **OpenAPI:** `@nestjs/swagger` reads the route's Standard Schema `schema` option directly. One zod schema both validates and documents.

@@ -1,0 +1,6 @@
+apiVersion: v2
+name: wallet-worker
+description: wallet-worker background runnable (Story 1.3). No Service, no ingress route.
+type: application
+version: 0.1.0
+appVersion: "0.0.1"

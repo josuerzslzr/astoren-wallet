@@ -94,9 +94,9 @@ So that every later story ships the same way it will ship to dev.
 **When** I generate a migration with the TypeORM CLI
 **Then** it lands in a committed migrations folder, and an initial migration creates one schema per AD-3 module
 
-**Given** minikube pinned to Kubernetes 1.36 and Helm 4
+**Given** minikube pinned to Kubernetes 1.35 and Helm 4
 **When** I run `infra/scripts/deploy.sh local`
-**Then** it builds images, runs a migration Kubernetes Job against a PostgreSQL 18 pod, then `helm upgrade`s one chart per runnable (wallet-api, wallet-worker, web) using `values-local.yaml`
+**Then** it builds images, starts PostgreSQL 18 in docker compose next to minikube if it isn't running, runs a migration Kubernetes Job against it, then `helm upgrade`s one chart per runnable (wallet-api, wallet-worker, web) using `values-local.yaml`
 **And** wallet-worker's Deployment has `replicas: 1` and `strategy: Recreate`, and apps never migrate at startup (AD-23, AD-26)
 **And** web and wallet-api are reachable through minikube ingress, with secrets from plain Kubernetes Secrets
 

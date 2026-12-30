@@ -16,18 +16,18 @@ describe("wallet-api (e2e)", () => {
     await app.close();
   });
 
-  it("/spike/echo (POST) answers the success envelope", () => {
+  it("/api/spike/echo (POST) answers the success envelope", () => {
     return request(app.getHttpServer())
-      .post("/spike/echo")
+      .post("/api/spike/echo")
       .send({ message: "hi" })
       .expect(200)
       .expect("traceparent", /^00-[0-9a-f]{32}-[0-9a-f]{16}-01$/)
       .expect({ returnCode: ReturnCode.Ok, body: { echoed: ["hi"] } });
   });
 
-  it("/spike/echo (POST) answers the validation error envelope", async () => {
+  it("/api/spike/echo (POST) answers the validation error envelope", async () => {
     const res = await request(app.getHttpServer())
-      .post("/spike/echo")
+      .post("/api/spike/echo")
       .send({ message: "", count: 11 })
       .expect(400);
     expect(errorOf(res).returnCode).toBe(ReturnCode.ValidationFailed);

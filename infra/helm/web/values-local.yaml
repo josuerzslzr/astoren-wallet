@@ -1,0 +1,3 @@
+# Local minikube (deploy.sh local).
+ingress:
+  className: nginx

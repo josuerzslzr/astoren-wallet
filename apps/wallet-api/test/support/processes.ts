@@ -32,7 +32,7 @@ export interface Spawned {
  * `PATH`): no `--env-file`, no inherited config.
  */
 export function spawnBuilt(
-  entry: "main" | "worker",
+  entry: "main" | "worker" | "migrate",
   env: Record<string, string>,
 ): Spawned {
   const child = spawn(process.execPath, [path.join(distDir, `${entry}.js`)], {

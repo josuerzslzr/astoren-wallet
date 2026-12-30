@@ -1,0 +1,16 @@
+# Local minikube (deploy.sh local). PostgreSQL runs in compose on the host,
+# reached through minikube's host.minikube.internal. DB_USER / DB_PASSWORD
+# come from the wallet-db-app Secret deploy.sh writes from
+# infra/local/postgres.env.
+env:
+  APP_ENV: local
+  LOG_LEVEL: info
+  DB_HOST: host.minikube.internal
+  DB_PORT: "5432"
+  DB_NAME: astoren
+
+envFromSecrets:
+  - wallet-db-app
+
+ingress:
+  className: nginx

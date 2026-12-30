@@ -17,3 +17,16 @@
   summary: Decide whether a root AGENTS.md should point to CLAUDE.md for non-Claude agent tools.
   evidence: All five AGENTS.md files were deleted in `109e292`; only CLAUDE.md remains. This matters only if Codex, Cursor or similar tools are used on the repo.
   status: dropped 2026-11-26. Claude only for now (user).
+
+## Deferred from: code review of spec-1-3-database-deploy.md (2026-11-29)
+
+- source_spec: `_bmad-output/implementation-artifacts/spec-1-3-database-deploy.md`
+  summary: Add an automated check that renders the Helm charts, the migrate Job manifest and deploy.sh.
+  evidence: No helm, deploy.sh or migrate-job reference in tooling/, package scripts or tests, and no CI. Changing a probe path or ingress.path keeps turbo test green. Only manual deploys verified probes, ingress and pins (review finding V2). Fits a tooling/ helm-template test when CI lands (Story 2.7). Location: `infra/helm/`, `infra/k8s/migrate-job.yaml`, `infra/scripts/deploy.sh`.
+  severity: medium
+  status: open
+- source_spec: `_bmad-output/implementation-artifacts/spec-1-3-database-deploy.md`
+  summary: Exercise the TypeORM CLI data source behind `pnpm migration:generate`.
+  evidence: Nothing in test/ imports cli.data-source or runs migration:generate. The master options carry an entity glob, but the first story with an entity (1.5) is the first real run (review finding V3). Location: `apps/wallet-api/src/platform/database/cli.data-source.ts`.
+  severity: low
+  status: open

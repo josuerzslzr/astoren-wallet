@@ -1,0 +1,29 @@
+# Local PostgreSQL 18 next to minikube (CAP-3). It stays outside the cluster,
+# as RDS does in dev: host runs reach it on localhost:5432, minikube pods on
+# host.minikube.internal:5432.
+#
+# The port publishes on all interfaces because host.minikube.internal is the
+# docker bridge gateway, not 127.0.0.1. The credentials come from
+# postgres.env, which is gitignored: create it from postgres.env.example and
+# set the passwords first.
+name: astoren
+
+services:
+  postgres:
+    image: postgres:18
+    env_file: postgres.env
+    ports:
+      - "5432:5432"
+    volumes:
+      # PostgreSQL 18 images keep PGDATA under /var/lib/postgresql/18/docker.
+      - pgdata:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", 'pg_isready -U "$$POSTGRES_USER" -d "$$POSTGRES_DB"']
+      interval: 2s
+      timeout: 3s
+      retries: 30
+      start_period: 5s
+    restart: unless-stopped
+
+volumes:
+  pgdata:

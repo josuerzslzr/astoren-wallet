@@ -320,10 +320,12 @@ describe("request logging", () => {
   it("writes one access line per request with method, route, status and duration", async () => {
     const output = await capture(async () => {
       await request(app.getHttpServer())
-        .post("/spike/echo?debug=leak-q")
+        .post("/api/spike/echo?debug=leak-q")
         .send({ message: "hi" })
         .expect(200);
-      await request(app.getHttpServer()).get("/missing?x=leak-q2").expect(404);
+      await request(app.getHttpServer())
+        .get("/api/missing?x=leak-q2")
+        .expect(404);
     }, 2);
     const access = output.lines().filter((l) => l.msg === "request");
     expect(access).toHaveLength(2);
@@ -331,12 +333,12 @@ describe("request logging", () => {
       level: "info",
       module: "platform",
       method: "POST",
-      route: "/spike/echo",
+      route: "/api/spike/echo",
       status: 200,
     });
     expect(access[0].correlationId).toMatch(/^[0-9a-f]{32}$/);
     expect(typeof access[0].durationMs).toBe("number");
-    expect(access[1]).toMatchObject({ route: "/missing", status: 404 });
+    expect(access[1]).toMatchObject({ route: "/api/missing", status: 404 });
     expect(output.text()).not.toContain("leak-q");
   });
 
@@ -351,13 +353,13 @@ describe("request logging", () => {
         { message: 42, password }, // fails validation, wrong type
       ]) {
         await request(app.getHttpServer())
-          .post("/spike/echo")
+          .post("/api/spike/echo")
           .set("authorization", `Bearer ${token}`)
           .set("x-signature", signature)
           .send(body);
       }
       await request(app.getHttpServer())
-        .post("/spike/echo")
+        .post("/api/spike/echo")
         .set("authorization", `Bearer ${token}`)
         .set("content-type", "application/json")
         .send(`{"password":"${password}",`); // malformed JSON
@@ -380,10 +382,10 @@ describe("request logging", () => {
   it("logs the route pattern of a parameterised route, never its values", async () => {
     const id = "6f1f8a3c-2b4d-4e5f-9a7b-1c2d3e4f5a6b";
     const output = await capture(async () => {
-      await request(app.getHttpServer()).get(`/t/param/${id}`).expect(200);
+      await request(app.getHttpServer()).get(`/api/t/param/${id}`).expect(200);
     }, 1);
     const access = output.lines().filter((l) => l.msg === "request");
-    expect(access[0]).toMatchObject({ route: "/t/param/:id", status: 200 });
+    expect(access[0]).toMatchObject({ route: "/api/t/param/:id", status: 200 });
     expect(output.text()).not.toContain(id);
   });
 
@@ -397,7 +399,7 @@ describe("request logging", () => {
         host: "127.0.0.1",
         port,
         method: "POST",
-        path: "/spike/echo",
+        path: "/api/spike/echo",
         headers: { "content-type": "application/json", "content-length": 100 },
       });
       req.on("error", () => {});
@@ -407,7 +409,10 @@ describe("request logging", () => {
       req.destroy();
     }, 1);
     const access = output.lines().filter((l) => l.msg === "request");
-    expect(access[0]).toMatchObject({ route: "/spike/echo", aborted: true });
+    expect(access[0]).toMatchObject({
+      route: "/api/spike/echo",
+      aborted: true,
+    });
     expect(access[0]).not.toHaveProperty("status");
   });
 
@@ -476,7 +481,7 @@ describe("expected errors in the log", () => {
     const password = "pwd-5be2d0f1";
     const { text, rejected } = await rejectedLines(() =>
       request(app.getHttpServer())
-        .post("/spike/echo")
+        .post("/api/spike/echo")
         .set("content-type", "application/json")
         .send(`{"secret-ish":"${password}",`)
         .expect(400),
@@ -497,7 +502,7 @@ describe("expected errors in the log", () => {
     const value = "val-91c3e2ab";
     const { text, rejected } = await rejectedLines(() =>
       request(app.getHttpServer())
-        .post("/spike/echo")
+        .post("/api/spike/echo")
         .send({ message: value, count: 0 })
         .expect(400),
     );
@@ -514,13 +519,13 @@ describe("expected errors in the log", () => {
 
   it("logs other 4xx rejections with their returnCode and status", async () => {
     const { rejected } = await rejectedLines(() =>
-      request(app.getHttpServer()).get("/missing").expect(404),
+      request(app.getHttpServer()).get("/api/missing").expect(404),
     );
     expect(rejected).toEqual([
       expect.objectContaining({
         returnCode: 103,
         status: 404,
-        errorMessage: "Cannot GET /missing",
+        errorMessage: "Cannot GET /api/missing",
       }),
     ]);
   });
@@ -528,7 +533,7 @@ describe("expected errors in the log", () => {
   it("logs a 5xx typed error at error with its stack", async () => {
     const output = captureOutput();
     try {
-      await request(app.getHttpServer()).get("/t/partner").expect(502);
+      await request(app.getHttpServer()).get("/api/t/partner").expect(502);
     } finally {
       output.restore();
     }
@@ -559,7 +564,7 @@ describe("expected errors in the log", () => {
     const output = captureOutput();
     try {
       await request(app.getHttpServer())
-        .post("/spike/echo?page=2&token=qtk-55e1")
+        .post("/api/spike/echo?page=2&token=qtk-55e1")
         .set("authorization", `Bearer ${token}`)
         .set("x-signature", signature)
         .set("x-api-key", apiKey)
@@ -582,7 +587,7 @@ describe("expected errors in the log", () => {
       returnCode: 100,
       request: {
         method: "POST",
-        route: "/spike/echo",
+        route: "/api/spike/echo",
         params: {},
         query: { page: "string(1)", token: "[REDACTED]" },
         headers: {
@@ -620,7 +625,7 @@ describe("expected errors in the log", () => {
     const output = captureOutput();
     try {
       await request(app.getHttpServer())
-        .get("/missing")
+        .get("/api/missing")
         .set("x-partner-ref", "ref-31f0a9")
         .set(
           "traceparent",
@@ -646,9 +651,9 @@ describe("expected errors in the log", () => {
   it("logs the request of a 5xx and of a malformed body too", async () => {
     const output = captureOutput();
     try {
-      await request(app.getHttpServer()).get("/t/partner").expect(502);
+      await request(app.getHttpServer()).get("/api/t/partner").expect(502);
       await request(app.getHttpServer())
-        .post("/spike/echo")
+        .post("/api/spike/echo")
         .set("content-type", "application/json")
         .send("{bad")
         .expect(400);
@@ -659,12 +664,12 @@ describe("expected errors in the log", () => {
     expect(detail).toHaveLength(2);
     expect(detail[0]).toMatchObject({
       status: 502,
-      request: { route: "/t/partner" },
+      request: { route: "/api/t/partner" },
     });
     expect(detail[1]).toMatchObject({
       status: 400,
       returnCode: 104,
-      request: { route: "/spike/echo" },
+      request: { route: "/api/spike/echo" },
     });
     expect(detail[1].request).not.toHaveProperty("body");
     expect(output.text()).not.toContain("{bad");

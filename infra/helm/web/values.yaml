@@ -1,0 +1,28 @@
+# Defaults shared by every environment; deploy.sh sets image.tag to the git SHA.
+
+image:
+  repository: web
+  # Required, set with --set image.tag=<git sha>. Never "latest".
+  tag: ""
+  pullPolicy: IfNotPresent
+
+replicaCount: 1
+
+# nginx-unprivileged listens on 8080.
+port: 8080
+
+ingress:
+  enabled: true
+  className: ""
+  path: /
+
+readinessProbe:
+  periodSeconds: 5
+  timeoutSeconds: 2
+  failureThreshold: 1
+livenessProbe:
+  periodSeconds: 10
+  timeoutSeconds: 2
+  failureThreshold: 3
+
+resources: {}

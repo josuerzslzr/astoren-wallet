@@ -17,7 +17,10 @@ export function createOpenApiDocument(app: INestApplication): OpenAPIObject {
   return SwaggerModule.createDocument(app, config);
 }
 
-/** Serves Swagger UI at `/docs` and the JSON document at `/docs-json`. */
+/**
+ * Serves Swagger UI at `/api/docs` and the JSON document at `/api/docs-json`,
+ * under the `/api` prefix ingress routes to wallet-api.
+ */
 export function setupOpenApi(app: INestApplication): void {
-  SwaggerModule.setup("docs", app, () => createOpenApiDocument(app));
+  SwaggerModule.setup("api/docs", app, () => createOpenApiDocument(app));
 }

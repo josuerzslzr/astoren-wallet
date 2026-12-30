@@ -25,6 +25,8 @@ coverage/
 .env
 .env.*
 !.env.example
+# Local PostgreSQL credentials; only postgres.env.example is committed.
+infra/local/postgres.env
 *.log
 
 # Infra state and per-environment values (public repo: never commit these)
